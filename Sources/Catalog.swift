@@ -39,6 +39,8 @@ enum Settings {
     static var showMenuBarIcon: Bool { d.bool(forKey: "showMenuBarIcon") }
     /// Needs attention items the user marked as done (keys include the numbers, so changes show again). Synced.
     static var doneAttention: [String] { d.stringArray(forKey: "doneAttention") ?? [] }
+    /// Clean-up suggestions the user chose to keep (drive key | kind | path). Synced.
+    static var cleanupKept: [String] { d.stringArray(forKey: "cleanupKept") ?? [] }
     /// Drives the user said are not memory cards (although they look like one).
     static var notCardKeys: [String] { d.stringArray(forKey: "notCardKeys") ?? [] }
 }
@@ -228,6 +230,13 @@ final class DB {
     }
 
     func row(_ sql: String, _ args: [Any?] = []) -> [String: Any]? { rows(sql, args).first }
+
+    /// Steps through a query row by row without collecting it (for passes over a whole drive's catalog).
+    func each(_ sql: String, _ args: [Any?] = [], _ body: (OpaquePointer) -> Void) {
+        guard let s = prepare(sql, args) else { return }
+        defer { sqlite3_finalize(s) }
+        while sqlite3_step(s) == SQLITE_ROW { body(s) }
+    }
 
     func insert(_ batch: [Entry]) {
         guard !batch.isEmpty else { return }

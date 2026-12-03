@@ -108,6 +108,13 @@ Key facts:
 - Speed test (v2.15, Info tab; `Sources/SpeedTest.swift`, bridge `speedTest`/`speedState`): read = largest catalogued
   files, F_NOCACHE, ≤15 s / 6 GB; write (opt-in, confirm) = hidden `.DriveDex-speedtest-*.tmp` at the drive root, ≤2 GB /
   15 s, F_FULLFSYNC, always deleted; needs 7 GB free; stops on eject. Results in `drives.speed_json` (last 20, synced). (A "connected via" note was tried and removed at the owner's request.)
+- Free up space (v2.17; `Sources/Cleanup.swift` `DB.cleanup(id)`, bridge `cleanup` per drive, `cleanupKept`/`setCleanupKept`):
+  one pass over the drive's entries ordered by parent (`DB.each`, streaming) finds kinds cache (known editor cache/proxy
+  folders >=100 MB, nested ones dropped), preview (LRV/LRF/THM, THMBNL, Sony SUB; per folder >=20 MB), rawjpeg (>=5 JPEGs with a
+  same-named RAW in the folder), dupe (files >=10 MB with the same nkey+size in two folders of the same drive, summed per
+  folder pair, >=200 MB), old (SSD only: level-1/2 folders >=20 GB, newest file >1 year). Excluded folders skipped. UI
+  `openCleanup(drive)` (mode `cleanup`, in Back/Forward), links on the Overview and the Info tab; results cached per drive
+  by last_scan. "Keep" hides an item (key `driveKey|kind|path`, synced in prefs.json). DriveDex never deletes: Show in Finder.
 - Renames (v2.14): drives are keyed by volume UUID, so a Finder rename keeps everything. `didRenameVolumeNotification`
   → forced rescan; `upsertDrive` sets `renamed_from` when the volume name changes and a DriveDex `label` differs → notice
   "Use new name / Keep" (bridge `resolveRename`). Renaming in DriveDex on a connected drive offers bridge `renameVolume`

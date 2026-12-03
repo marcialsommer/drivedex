@@ -143,6 +143,7 @@ details.more[open] summary{margin-bottom:6px}
 select.sm{padding:3px 6px;font-size:12px}
 .okc{color:var(--ok)}a.lnk.warnc{color:var(--warn)}a.lnk.errc{color:var(--err)}.warnc{color:var(--warn)}.errc{color:var(--err)}
 a.lnk{color:var(--acc);cursor:pointer}
+.cleant td{vertical-align:middle}.cleant tr.isdone{opacity:.55}.cleant td.n{word-break:break-word}
 body{-webkit-user-select:none;cursor:default} input,textarea,td.n,.path{-webkit-user-select:text}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;max-width:min(640px,90vw);z-index:60;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);line-height:1.4}
 @media (max-width:720px){main{flex-direction:column}nav{width:auto;max-height:35vh;border-right:0;border-bottom:1px solid var(--line)}
@@ -498,7 +499,7 @@ function renderHome(){
     :nDone?`<div class="card allok"><span class="big">✓</span><div style="flex:1"><h2>Nothing else needs attention</h2><div class="mute">${nDone} item${nDone==1?'':'s'} marked as done.</div></div>${doneToggle}</div>`
     :mains.length?`<div class="card allok"><span class="big">✓</span><div><h2>Everything is backed up</h2><div class="mute">${mains.length} main drive${mains.length==1?'':'s'}, all with complete backups. Nothing needs your attention.</div></div></div>`
     :`<div class="card"><h2>Set up your backups</h2><div class="mute">Mark the drives that hold your originals as <b>Main files</b> and link their backups, and DriveDex will tell you here whenever something isn't backed up.</div><div class="row" style="margin-top:8px"><button class="primary" id="startsetup">Start the setup guide</button></div></div>`;
-  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div>`+att+`<div class="mute" style="margin:4px 2px 8px">${realDrives().length} drives · ${tot.toLocaleString()} files catalogued</div>
+  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div>`+att+`<div class="mute row" style="margin:4px 2px 8px"><span>${realDrives().length} drives · ${tot.toLocaleString()} files catalogued</span><span style="flex:1"></span><a class="lnk" id="cleanlink">Free up space…</a></div>
   <table><tr>${[['drive','Drive',''],['backup','Backup',''],['where','Where','hide-sm'],['used','Used','r'],['files','Files','r hide-sm'],['seen','Last connected','r']].map(([k,l,c])=>`<th class="${c}" data-hk="${k}" title="Sort by ${l.toLowerCase()}">${l}${hsort.k==k?(hsort.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>
   ${homeSorted().map(d=>`<tr class="click drvrow" data-id="${d.id}"><td class="n"><span class="dot ${d.online?'on':''}" style="display:inline-block;margin-right:8px"></span>${esc(d.display)}${tagHTML(d)}</td><td>${covShort(d)}</td><td class="hide-sm mute">${esc((d.notes||'').split('\n')[0]).slice(0,50)}</td><td class="r">${hb(d.used_bytes)}</td><td class="r hide-sm">${(d.file_count||0).toLocaleString()}</td><td class="r">${d.online?'now':ago(d.last_seen)}${!d.online&&d.last_seen_on?`<div class="path">${esc(d.last_seen_on)}</div>`:''}</td></tr>`).join('')}</table>`;
   document.querySelectorAll('tr[data-id]').forEach(el=>el.onclick=()=>openDrive(+el.dataset.id,''));
@@ -510,6 +511,73 @@ function renderHome(){
   document.querySelectorAll('[data-undone]').forEach(b=>b.onclick=()=>setDone(b.dataset.undone,false));
   if($('#showdone'))$('#showdone').onchange=()=>{showDone=$('#showdone').checked;renderHome()};
   if($('#startsetup'))$('#startsetup').onclick=openSetup;
+  if($('#cleanlink'))$('#cleanlink').onclick=()=>openCleanup(null);
+}
+// ---- Free up space: suggestions found in the catalog (offline drives too). DriveDex never deletes anything.
+const CLEAN_KINDS=[
+  ['cache','Caches, proxies & render files','Your editing app can make these again. Delete them when the project is finished, with the app closed.'],
+  ['preview','Camera preview files','Small preview copies cameras make next to the clips: GoPro LRV and THM, DJI LRF, Sony THMBNL and SUB folders. Not needed once the footage is copied.'],
+  ['rawjpeg','JPEGs next to RAW photos','From shooting RAW+JPEG: each of these JPEGs has a RAW with the same name in the same folder. Keep them if you deliver the camera JPEGs.'],
+  ['dupe','Same files twice on one drive','The same files (name and size) in two folders of the same drive. Compare both before you delete one.'],
+  ['old','Not changed for over a year','Big folders on SSDs that haven’t changed for a year. Better on an archive drive, so the fast drive has room for current work.']];
+let cleanCache={},cleanKept=null,cleanShowKept=false,cleanOpen={},cleanTok=0,cleanItems=[];
+const cleanKey=(d,x)=>d.key+'|'+x.kind+'|'+x.path;
+async function openCleanup(drive){
+  const tok=++cleanTok;drive=drive||null;
+  enterPage({mode:'cleanup',drive});
+  if(!cleanKept)cleanKept=new Set(await api('cleanupKept').catch(()=>[]));
+  const list=realDrives().filter(d=>d.last_scan&&(!drive||d.id==drive));
+  drawCleanup(list,-1);noteNav();
+  for(const d of list){const sig=d.last_scan+':'+(d.file_count||0);
+    if(cleanCache[d.id]&&cleanCache[d.id].sig==sig)continue;
+    if(tok!=cleanTok||state.mode!='cleanup')return;
+    drawCleanup(list,list.indexOf(d),d);
+    const r=await api('cleanup',{id:d.id}).catch(e=>({items:[],error:e.message}));
+    cleanCache[d.id]={sig,r}}
+  if(tok==cleanTok)drawCleanup(list,-1)}
+function cleanDetail(x){
+  if(x.kind=='cache')return (x.what||'').toLowerCase()==x.path.split('/').pop().toLowerCase()?'':esc(x.what||'');
+  if(x.kind=='preview')return `${x.files.toLocaleString()} preview file${x.files==1?'':'s'}`;
+  if(x.kind=='rawjpeg')return `${x.files.toLocaleString()} JPEG${x.files==1?'':'s'} with a RAW`;
+  if(x.kind=='dupe')return `${x.files.toLocaleString()} file${x.files==1?'':'s'} also in <a class="lnk" data-cother="${x.i}">${esc(x.other||'(top level)')}</a>`;
+  if(x.kind=='old')return `last changed ${new Date(x.changed*1000).toLocaleDateString(undefined,{year:'numeric',month:'short'})}`;
+  return ''}
+function drawCleanup(list,busyIdx,busy){
+  if(state.mode!='cleanup')return;
+  const many=!state.drive,all=[];
+  for(const d of list){const c=cleanCache[d.id];if(!c)continue;for(const it of c.r.items||[])all.push({...it,d,kept:cleanKept.has(cleanKey(d,it))})}
+  cleanItems=all;all.forEach((x,i)=>x.i=i);
+  const nKept=all.filter(x=>x.kept).length,vis=all.filter(x=>!x.kept||cleanShowKept),live=vis.filter(x=>!x.kept);
+  const loading=busyIdx>=0;
+  const sel=`<select class="sm" id="cleandrv"><option value="">All drives</option>${realDrives().filter(d=>d.last_scan).map(d=>`<option value="${d.id}" ${state.drive==d.id?'selected':''}>${esc(d.display)}</option>`).join('')}</select>`;
+  const keptTog=nKept?`<label class="donetog" title="Show the suggestions you chose to keep"><input type="checkbox" id="cleankept" ${cleanShowKept?'checked':''}> Show kept (${nKept})</label>`:'';
+  const secs=CLEAN_KINDS.map(([k,title,help])=>{const its=vis.filter(x=>x.kind==k).sort((a,b)=>a.kept-b.kept||b.bytes-a.bytes);if(!its.length)return'';
+    const sum=its.filter(x=>!x.kept).reduce((a,x)=>a+x.bytes,0),shown=cleanOpen[k]?its:its.slice(0,6);
+    return `<div class="card"><div class="row"><h2 style="margin:0">${title}</h2><span style="flex:1"></span><b>${hb(sum)}</b></div>
+    <div class="mute" style="font-size:12px;margin:2px 0 6px">${help}</div>
+    <table class="cleant">${shown.map(x=>{const nm=x.path.split('/').pop(),par=x.path.split('/').slice(0,-1).join('/');
+      return `<tr class="${x.kept?'isdone':''}"><td class="n"><b>${esc(nm)}</b>${x.kept?' <span class="mute">(kept)</span>':''}<div class="mute" style="font-size:12px">${many?esc(x.d.display)+(par?' · ':''):''}${esc(par)}${(par||many)&&cleanDetail(x)?' · ':''}${cleanDetail(x)}</div></td>
+      <td class="r" style="white-space:nowrap">${hb(x.bytes)}</td>
+      <td class="r" style="white-space:nowrap">${x.d.online?`<button class="sm" data-creveal="${x.i}" title="Show it in the Finder, where you can delete it">Show in Finder</button> `:''}<button class="sm" data-copen="${x.i}" title="Open it in DriveDex">Open</button> <button class="sm" data-ckeep="${x.i}" title="${x.kept?'Suggest it again':'Don’t suggest this again'}">${x.kept?'Unkeep':'Keep'}</button></td></tr>`}).join('')}</table>
+    ${its.length>shown.length?`<a class="lnk" data-cmore="${k}">Show all ${its.length}</a>`:''}</div>`}).join('');
+  const total=live.reduce((a,x)=>a+x.bytes,0);
+  const status=loading?`<div class="row mute" style="margin:6px 2px"><span class="spin"></span><span>Looking at ${esc(busy.display)} (${busyIdx+1} of ${list.length})…</span></div>`:'';
+  const empty=!loading&&!vis.length?`<div class="card allok"><span class="big">✓</span><div><h2>Nothing obvious to clean up</h2><div class="mute">No caches, camera previews, RAW+JPEG pairs, duplicates or old folders on ${many?'your drives':'this drive'}${nKept?' apart from the ones you kept':''}.</div></div></div>`:'';
+  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div><div class="row" style="margin:2px 2px 4px"><h2 style="margin:0">Free up space</h2><span style="flex:1"></span>${keptTog}${sel}</div>
+  <div class="mute" style="font-size:12px;margin:0 2px 10px">Found in the catalog, so offline drives are included. DriveDex never deletes anything: check each one, then delete it in the Finder.${live.length?` About <b>${hb(total)}</b> in ${live.length} suggestion${live.length==1?'':'s'}.`:''}</div>
+  ${status}${secs}${empty}`;
+  $('#cleandrv').onchange=()=>openCleanup(+$('#cleandrv').value||null);
+  if($('#cleankept'))$('#cleankept').onchange=()=>{cleanShowKept=$('#cleankept').checked;drawCleanup(list,busyIdx,busy)};
+  document.querySelectorAll('[data-cmore]').forEach(a=>a.onclick=()=>{cleanOpen[a.dataset.cmore]=true;drawCleanup(list,busyIdx,busy)});
+  document.querySelectorAll('[data-creveal]').forEach(b=>b.onclick=()=>{const x=cleanItems[+b.dataset.creveal];api('reveal',{id:x.d.id,path:x.path}).catch(e=>toast(e.message))});
+  document.querySelectorAll('[data-copen]').forEach(b=>b.onclick=()=>{const x=cleanItems[+b.dataset.copen];
+    if(/\.(lrdata|fcpcache)$/i.test(x.path)){const ps=x.path.split('/');const n=ps.pop();openDrive(x.d.id,ps.join('/'),n)}else openDrive(x.d.id,x.path)});
+  document.querySelectorAll('[data-cother]').forEach(a=>a.onclick=()=>{const x=cleanItems[+a.dataset.cother];openDrive(x.d.id,x.other||'')});
+  document.querySelectorAll('[data-ckeep]').forEach(b=>b.onclick=()=>{const x=cleanItems[+b.dataset.ckeep],k=cleanKey(x.d,x);
+    if(x.kept)cleanKept.delete(k);else cleanKept.add(k);
+    api('setCleanupKept',{keys:[...cleanKept]}).catch(e=>toast(e.message));
+    if(!x.kept)toast('Kept. It won’t be suggested again; “Show kept” lists it.');
+    drawCleanup(list,busyIdx,busy)});
 }
 // ---- Undo for backup links: take a snapshot of the drives' links before a change, restore it on Undo (or ⌘Z).
 let lastUndo=null;
@@ -560,6 +628,7 @@ function navSnap(){const s=state;
   if(s.mode=='home')return{mode:'home'};
   if(s.mode=='shoots')return{mode:'shoots'};
   if(s.mode=='shoot')return{mode:'shoot',uuid:s.uuid};
+  if(s.mode=='cleanup')return{mode:'cleanup',drive:s.drive};
   return null}
 const navKey=x=>x?JSON.stringify([x.mode,x.drive,x.path,x.tab,x.max,x.set,x.uuid]):'';
 function noteNav(){
@@ -579,6 +648,7 @@ function goNav(dir){
   else if(s.mode=='missing')openMissing(s.drive,s.max,s.set,s.from);
   else if(s.mode=='shoots')openShoots();
   else if(s.mode=='shoot')openShoot(s.uuid);
+  else if(s.mode=='cleanup')openCleanup(s.drive);
   else{$('#q').value='';$('#qx').style.display='none';state={mode:'home'};renderHome();loadDrives()}
   drawNavBtns()}
 let viewMode=(()=>{try{const v=localStorage.getItem('dd_view');return ['icons','list','columns'].includes(v)?v:'columns'}catch(e){return'columns'}})();
@@ -721,7 +791,7 @@ function renderDriveHeader(){
   <div class="tabs">${tabs.map(([v,l])=>`<button class="tab ${driveTab==v?'on':''}" data-tab="${v}">${l}</button>`).join('')}</div>
   ${driveTab=='backups'?`<div class="tabbody">${roleHTML(d)}</div>`:driveTab=='info'?`<div class="tabbody">${infoHTML(d)}</div>`:driveTab=='settings'?`<div class="tabbody">${settingsHTML(d)}</div>`:''}</div>`;
   document.querySelectorAll('#dh [data-tab]').forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
-  if(driveTab=='info'){loadScanLog(d);wireSpeed(d)}
+  if(driveTab=='info'){loadScanLog(d);wireSpeed(d);if($('#cleandrive'))$('#cleandrive').onclick=()=>openCleanup(d.id)}
   const saveSched=()=>api('setSchedule',{id:d.id,schedule:$('#schedSel').value,remind:+$('#remindScan').value}).then(()=>{toast('Saved');redo()}).catch(e=>toast(e.message));
   if($('#schedSel'))$('#schedSel').onchange=saveSched;if($('#remindScan'))$('#remindScan').onchange=saveSched;
   if(driveTab=='info')document.querySelectorAll('#dh details.more').forEach(x=>x.addEventListener('toggle',()=>{if(x.open&&!spaceLoaded){spaceLoaded=true;loadSpace(d)}}));
@@ -943,6 +1013,7 @@ function infoHTML(d){
   <div class="mute" style="margin:2px 0 8px;font-size:12px">${[esc(d.name)+(d.label&&d.label!=d.name?' (volume name)':''),esc(d.fs||''),esc(d.source||'')].filter(Boolean).join(' · ')}</div>
   <div class="sech">Speed</div><div id="speedbox">${speedHTML(d)}</div>
   <div class="sech">Scan history</div><div id="scanlog" class="mute">Loading…</div>
+  <div style="margin:10px 0 2px"><a class="lnk" id="cleandrive">Free up space on this drive…</a></div>
   <details class="more"><summary>Biggest folders</summary><div id="sp_big" class="mute">Loading…</div></details>
   <details class="more"><summary>Large files that are also on other drives <span class="mute">(possible duplicates)</span></summary><div class="mute" style="font-size:12px;margin-bottom:4px">Files of 50 MB or more that exist on another drive which isn't one of this drive's backups.</div><div id="sp_dup" class="mute">Loading…</div></details>`;
 }

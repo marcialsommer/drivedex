@@ -63,6 +63,19 @@ enum Bridge {
             Scanner.shared.exportPrefs()
             return ok
 
+        case "cleanup":   // clean-up suggestions for one drive, from the catalog only
+            guard let id = int("id") else { return err("No drive.") }
+            return db.cleanup(id)
+
+        case "cleanupKept":
+            return Settings.cleanupKept
+
+        case "setCleanupKept":
+            let keys = (a["keys"] as? [Any] ?? []).compactMap { $0 as? String }
+            Settings.d.set(Array(keys.suffix(2000)), forKey: "cleanupKept")
+            Scanner.shared.exportPrefs()
+            return ok
+
         case "notACard":   // "It's not a memory card": catalog it as a normal drive from now on
             let k = str("key")
             var nc = Settings.notCardKeys

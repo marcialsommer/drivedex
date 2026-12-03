@@ -55,7 +55,7 @@ def table(rows, w1):
     t=Table([[P(a),P(b)] for a,b in rows], colWidths=[w1, CW-w1])
     t.setStyle(TableStyle([('LINEBELOW',(0,0),(-1,-1),0.5,LINE),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)])); return t
 def footer(c,d):
-    c.saveState(); c.setFont('Helvetica',8); c.setFillColor(MUTE); c.drawString(M,12*mm,'DriveDex user guide · version 2.16'); c.drawRightString(W-M,12*mm,str(d.page)); c.restoreState()
+    c.saveState(); c.setFont('Helvetica',8); c.setFillColor(MUTE); c.drawString(M,12*mm,'DriveDex user guide · version 2.17'); c.drawRightString(W-M,12*mm,str(d.page)); c.restoreState()
 def cover(c,d):
     c.saveState(); c.setFillColor(TINT); c.rect(0,H-118*mm,W,118*mm,stroke=0,fill=1)
     c.drawImage(ICON, M-4*mm, H-78*mm, 42*mm, 42*mm, mask='auto')
@@ -69,7 +69,7 @@ s+=[P("Know what's on every drive, and whether it's backed up.", st(fontName='He
     P('DriveDex keeps a catalog of every drive and NAS share you connect to your Mac. Once a drive is added, it is re-catalogued automatically whenever you plug it in. Browse and search all your drives (even ones in a drawer), see which drives back up which, get told when something isn\'t backed up, and share the whole catalog between your Macs.'),
     P('DriveDex only records file and folder <b>names, sizes and dates</b>. It never opens or reads the contents of your files.'),
     P('In this guide', h2)]
-toc=['Install and update','Adding drives','The drive list','A drive\'s page and browsing','Searching','Setting up your backups','Is everything backed up?','Folders that don\'t need a backup','Backup reminders','Space and duplicates','Shoot mode: memory cards','How it works and its limits','Sharing between your Macs','Settings and shortcuts','Questions and troubleshooting']
+toc=['Install and update','Adding drives','The drive list','A drive\'s page and browsing','Searching','Setting up your backups','Is everything backed up?','Folders that don\'t need a backup','Backup reminders','Space, duplicates and clean-up','Shoot mode: memory cards','How it works and its limits','Sharing between your Macs','Settings and shortcuts','Questions and troubleshooting']
 half=(len(toc)+1)//2; cw=CW/2
 rows=[[P(f'<font color="#2f6fdf"><b>{i+1}</b></font>'),P(toc[i]),P(f'<font color="#2f6fdf"><b>{i+1+half}</b></font>') if i+half<len(toc) else '',P(toc[i+half]) if i+half<len(toc) else ''] for i in range(half)]
 t=Table(rows, colWidths=[8*mm, cw-12*mm, 8*mm, cw-4*mm]); t.setStyle(TableStyle([('LINEBELOW',(0,0),(-1,-1),0.5,LINE),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),3),('LEFTPADDING',(0,0),(-1,-1),0)]))
@@ -170,8 +170,16 @@ s+=[P('8  Folders that don\'t need a backup', h1),
     side('fmenu', 44*mm, '<b>Right-click a folder &rarr; Exclude from backup check.</b> It stays visible, greyed out with <b>⊘</b>, and its files (including subfolders) no longer count as missing. Right-click again &rarr; <b>Include in backup check</b> to undo. Excluded folders are also listed on the Backups tab.'),
     P('9  Backup reminders', h1),
     P('If you rotate backup drives (for example two NAS backup drives swapped between home and office), in the <b>Reminder</b> section of the main drive\'s Backups tab, set <b>Remind me when a backup hasn\'t been updated for</b> to 3 days, 1 week, 2 weeks or 1 month. You get a notification (at most once a day), it appears under <b>Needs attention</b>, and the backup is marked <font color="#d9822b"><b>Due</b></font>. Connecting the backup resets it.'),
-    P('10  Space and duplicates', h1),
+    P('10  Space, duplicates and clean-up', h1),
     shot('info','Info tab: biggest folders, and large files that also exist on other (non-backup) drives.', width=CW*0.85),
+    P('<b>Free up space.</b> Click <b>Free up space…</b> on the Overview (all drives) or on a drive\'s Info tab (that drive). DriveDex looks through its catalog, so offline drives are included, and suggests what may not need to be kept:'),
+    table([('<b>Caches, proxies &amp; render files</b>','Folders your editing app can make again: DaVinci Resolve CacheClip, proxies and optimized media, Adobe media cache and previews, Final Cut Pro render files, Lightroom previews, Capture One cache, Proxy folders. Delete them when the project is finished, with the app closed.'),
+           ('<b>Camera preview files</b>','GoPro LRV and THM, DJI LRF, Sony THMBNL and SUB folders that were copied along with the footage.'),
+           ('<b>JPEGs next to RAW photos</b>','From shooting RAW+JPEG: JPEGs with a RAW of the same name in the same folder. Keep them if you deliver the camera JPEGs.'),
+           ('<b>Same files twice on one drive</b>','The same files (name and size) in two folders of the same drive, for example a card dump that was also copied into the project.'),
+           ('<b>Not changed for over a year</b>','Folders of 20 GB or more on SSDs that haven\'t changed for a year: better moved to an archive drive.')], 40*mm),
+    P('<b>DriveDex never deletes anything.</b> <b>Show in Finder</b> (connected drives) opens the folder so you can check it and delete it yourself; <b>Open</b> shows it in DriveDex. <b>Keep</b> hides a suggestion for good (on all your Macs); <b>Show kept</b> lists them again. Sizes come from the last scan; after deleting, the suggestion disappears with the next rescan.'),
+    shot('cleanup','Free up space on one drive.', width=CW*0.85),
     PageBreak()]
 # 11 shoot mode
 s+=[P('11  Shoot mode: memory cards', h1),
