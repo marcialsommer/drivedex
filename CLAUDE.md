@@ -77,7 +77,8 @@ Key facts:
   (synced in meta; 1 = hidden from sidebar/overview, -1 = the user chose "Add to my drives" = bridge `notACard`; Settings →
   Memory cards lists hidden ones + `forgetCards`). Nothing may enter the drive list without the user asking.
   Card files counted: only `Shoots.mediaExts` (photos/RAW, video, audio) when `mediaOnly` (default true; the owner
-  never copies THM/SCR/IDX/DB/XML/LRV/LRF); `Shoots.counts` is used by both the status and the deep check. `Shoots.status` compares card files (name+size) with
+  never copies THM/SCR/IDX/DB/XML/LRV/LRF); `Shoots.counts` is used by both the status and the deep check. Files in camera preview folders
+  (`Shoots.inPreviewFolder`: THMBNL/Thumbnail(s)/Proxy, Sony M4ROOT|XDROOT/SUB) never count. `Shoots.status` compares card files (name+size) with
   each destination folder: live walk if connected, else catalog. Cards are hidden from the sidebar (`d.card`).
   DriveDex never copies files; the owner may later want copying/offload built in.
   Destinations are picked with `drivePicker` (searchable, connected first) or bridge `chooseFolder` (NSOpenPanel; maps

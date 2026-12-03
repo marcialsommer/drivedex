@@ -25,9 +25,19 @@ enum Shoots {
     ]
 
     /// Whether a file on a card is part of the check, for this shoot.
-    static func counts(_ name: String, shoot s: [String: Any]) -> Bool {
+    /// Camera folders that only hold previews (thumbnails, proxy clips), not footage: ignored with "media only".
+    static let previewFolders: Set<String> = ["thmbnl", "thumbnail", "thumbnails", ".thumbnails", "proxy", "proxies"]
+    static func inPreviewFolder(_ parent: String) -> Bool {
+        let parts = parent.lowercased().split(separator: "/").map(String.init)
+        if parts.contains(where: { previewFolders.contains($0) }) { return true }
+        // Sony: M4ROOT/SUB and XDROOT/Sub hold low-resolution proxy clips
+        if let i = parts.firstIndex(where: { $0 == "m4root" || $0 == "xdroot" }), parts.dropFirst(i + 1).first == "sub" { return true }
+        return false
+    }
+
+    static func counts(_ name: String, parent: String = "", shoot s: [String: Any]) -> Bool {
         let ext = (name as NSString).pathExtension.lowercased()
-        if s["mediaOnly"] as? Bool ?? true { return mediaExts.contains(ext) }
+        if s["mediaOnly"] as? Bool ?? true { return mediaExts.contains(ext) && !inPreviewFolder(parent) }
         return !(s["skipProxies"] as? Bool ?? true) || !proxyExts.contains(ext)
     }
 
@@ -121,8 +131,8 @@ enum Shoots {
     static func cardStats(_ db: DB, key: String, shoot s: [String: Any]) -> (Int, Int64) {
         guard let d = db.row("SELECT id, gen FROM drives WHERE key=?", [key]), let id = d["id"] as? Int, let gen = d["gen"] as? Int else { return (0, 0) }
         var n = 0, b: Int64 = 0
-        for r in db.rows("SELECT name, size FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1", [id, gen]) {
-            if counts(r["name"] as? String ?? "", shoot: s) { n += 1; b += Int64(r["size"] as? Int ?? 0) }
+        for r in db.rows("SELECT name, parent, size FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1", [id, gen]) {
+            if counts(r["name"] as? String ?? "", parent: r["parent"] as? String ?? "", shoot: s) { n += 1; b += Int64(r["size"] as? Int ?? 0) }
         }
         return (n, b)
     }
@@ -338,7 +348,7 @@ enum Shoots {
             var files: [(name: String, parent: String, size: Int64, key: String)] = []
             for r in db.rows("SELECT name, parent, size FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1", [id, gen]) {
                 let n = r["name"] as? String ?? ""
-                if !counts(n, shoot: s) { ignored += 1; continue }
+                if !counts(n, parent: r["parent"] as? String ?? "", shoot: s) { ignored += 1; continue }
                 let size = Int64(r["size"] as? Int ?? 0)
                 files.append((n, r["parent"] as? String ?? "", size, fileKey(n, size)))
             }

@@ -92,7 +92,7 @@ final class DeepCheck {
     private struct FileItem { let url: URL; let rel: String; let name: String; let size: Int64 }
 
     /// Regular files under `root` (hidden files and macOS helper files left out, like a scan).
-    private func listFiles(_ root: URL, include: (String) -> Bool = { _ in true }) -> [FileItem] {
+    private func listFiles(_ root: URL, include: (String, String) -> Bool = { _, _ in true }) -> [FileItem] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         let opts: FileManager.DirectoryEnumerationOptions = Settings.includeHidden ? [] : [.skipsHiddenFiles]
         guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: opts,
@@ -105,11 +105,11 @@ final class DeepCheck {
                 if n.hasPrefix(".") && n != ".DS_Store" && !n.hasPrefix("._") { en.skipDescendants() }
                 continue
             }
-            if !include(n) { continue }
             guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
             let full = u.standardizedFileURL.path
             var rel = full.hasPrefix(rootPath) ? String(full.dropFirst(rootPath.count)) : full
             if rel.hasPrefix("/") { rel.removeFirst() }
+            if !include(n, (rel as NSString).deletingLastPathComponent) { continue }
             out.append(FileItem(url: u, rel: rel, name: n, size: Int64(v.fileSize ?? 0)))
         }
         return out
@@ -146,7 +146,7 @@ final class DeepCheck {
         let mounts = [card.url] + dests.compactMap { $0.mount }
 
         setLive(key, ["phase": "listing", "started": t0.timeIntervalSince1970])
-        let files = listFiles(card.url) { Shoots.counts($0, shoot: shoot) }   // only what the shoot checks
+        let files = listFiles(card.url) { Shoots.counts($0, parent: $1, shoot: shoot) }   // only what the shoot checks
         for i in dests.indices {
             guard let root = dests[i].root else { continue }
             var idx: [String: [URL]] = [:]
