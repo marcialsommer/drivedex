@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 trap 'echo "::error title=build.sh failed::line $LINENO: $BASH_COMMAND"' ERR
-VERSION="${VERSION:-2.18}"
+VERSION="${VERSION:-2.19}"
 BUILD="${BUILD:-1}"
 OUT=build
 APP="$OUT/DriveDex.app"

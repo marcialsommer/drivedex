@@ -131,6 +131,14 @@ enum Shoots {
     static func skipKey(_ parent: String, _ name: String, _ size: Int64) -> String {
         (parent.isEmpty ? name : parent + "/" + name) + "\u{0}" + String(size)
     }
+    /// A deep check that verified the card against the main folder (the backups may still be pending, "later").
+    static func deepMainOK(_ deep: [String: Any]?) -> Bool {
+        guard let d = deep else { return false }
+        if d["state"] as? String == "verified" { return true }
+        guard d["state"] as? String == "partial", let m = (d["dests"] as? [[String: Any]])?.first else { return false }
+        func n(_ k: String) -> Int { (m[k] as? Int) ?? (m[k] as? NSNumber)?.intValue ?? 0 }
+        return m["connected"] as? Bool == true && n("missing") == 0 && n("different") == 0 && n("ok") > 0
+    }
     static func skipSet(_ c: [String: Any]) -> Set<String> { Set(c["skip"] as? [String] ?? []) }
 
     /// Counted files and bytes in a card's catalog.
@@ -150,7 +158,11 @@ enum Shoots {
         let (n, b) = cardStats(db, key: key, shoot: s, skip: skipSet(c))
         var r: [String: Any] = ["key": key, "vol": c["vol"] ?? "", "start": c["roundStart"] ?? c["added"] ?? 0,
                                 "end": Date().timeIntervalSince1970, "files": n, "bytes": b, "mac": c["mac"] ?? ""]
-        if let deep = c["deep"] as? [String: Any] { r["deep"] = ["state": deep["state"] ?? "", "at": deep["at"] ?? 0] as [String: Any] }
+        if let deep = c["deep"] as? [String: Any] {
+            // Backups still to check against the saved fingerprints: keep the whole result for the later check.
+            if !(deep["later"] as? [Any] ?? []).isEmpty, deep["hashes"] != nil { r["deep"] = deep }
+            else { r["deep"] = ["state": deep["state"] ?? "", "at": deep["at"] ?? 0] as [String: Any] }
+        }
         if let f = c["formatted"] { r["formatted"] = f }
         if let st = state { r["state"] = st }
         if let sk = c["skip"] as? [String], !sk.isEmpty { r["skipped"] = sk.count }
@@ -283,6 +295,17 @@ enum Shoots {
 
     /// Card-by-card status of a shoot. Connected destinations are read live (just the shoot folder);
     /// others from their last catalog.
+    /// A card for the page: saved fingerprints are left out (only whether there are some).
+    private static func lean(_ c: [String: Any]) -> [String: Any] {
+        func strip(_ x: [String: Any]) -> [String: Any] {
+            guard var d = x["deep"] as? [String: Any], d["hashes"] != nil else { return x }
+            var y = x; d.removeValue(forKey: "hashes"); d["hashed"] = true; y["deep"] = d; return y
+        }
+        var out = strip(c)
+        if let h = c["history"] as? [[String: Any]] { out["history"] = h.map(strip) }
+        return out
+    }
+
     static func status(_ db: DB, _ uuid: String) -> [String: Any] {
         guard var s = get(db, uuid) else { return ["error": "This shoot doesn't exist any more."] }
         if mergeRounds(db, &s) { put(db, s) }
@@ -384,10 +407,10 @@ enum Shoots {
             cards.append(out)
         }
         return [
-            "shoot": s,
+            "shoot": s.merging(["cards": (s["cards"] as? [[String: Any]] ?? []).map(lean)]) { _, n in n },
             "dests": dests.map { ["key": $0.key, "name": $0.name, "path": $0.path, "online": $0.online, "live": $0.live,
                                   "last_scan": $0.lastScan ?? 0, "error": $0.error, "files": $0.have.count] as [String: Any] },
-            "cards": cards, "safe": safeCount, "checked": Date().timeIntervalSince1970,
+            "cards": cards.map(lean), "safe": safeCount, "checked": Date().timeIntervalSince1970, "live": deepLive,
         ]
     }
 

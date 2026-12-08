@@ -94,6 +94,12 @@ Key facts:
   counts, up to 300 problems); valid while card bytes+files are unchanged (`deep_valid`). Live progress via bridge
   `deepState`. Stops on eject. `Tests/main.swift` checks XXH64 against official vectors in build.sh (build fails
   if wrong). Next idea: read Hedge/Silverstack MHL files to count their copies as verified.
+  v2.19: card file + all candidate copies are fingerprinted concurrently (time = slowest drive). Shoot `deepLater`
+  (default true): only the main folder (index 0) is read; state `partial` with `later` [dest indexes] + `hashes`
+  {rel\0size: hex}; `Shoots.deepMainOK` (verified, or partial with main all ok) allows formatting without "quick".
+  `DeepCheck.startLater` (bridge `deepLater`, live key `later:<key>`) checks pending backups against the hashes for the
+  current round or a card-log round (`deepOf`/`setDeep` by round key; `roundSnapshot` keeps the full deep while pending);
+  hashes dropped when done. `Shoots.status` strips hashes (`lean`) and returns `live`. UI: "Backups to check later" card.
 - Card formatting / renaming (`Sources/CardTools.swift`, bridge `formatCard` / `renameCard`): the ONLY code that writes
   to a disk besides `renameVolume` and the opt-in write speed test. `CardTools.target` requires: card of the shoot, not a destination, connected, removable/ejectable whole
   disk ≤ 2.2 TB with no other mounted volume. Format also re-checks `Shoots.status` (state safe; deep problems block;

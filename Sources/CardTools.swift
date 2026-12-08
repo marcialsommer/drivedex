@@ -88,7 +88,7 @@ enum CardTools {
             return .failure(Failure(message: "Couldn't check the card."))
         }
         let deep = card["deep"] as? [String: Any]
-        let deepOK = card["deep_valid"] as? Bool == true && deep?["state"] as? String == "verified"
+        let deepOK = card["deep_valid"] as? Bool == true && Shoots.deepMainOK(deep)   // card = main drive; backups by name+size
         let deepBad = card["deep_valid"] as? Bool == true && deep?["state"] as? String == "problems"
         if deepBad { return .failure(Failure(message: "The deep check found problems on this card. It isn't safe to format.")) }
         guard card["state"] as? String == "safe" else {

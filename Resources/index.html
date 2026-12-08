@@ -1252,6 +1252,7 @@ function editShoot(uuid){
     <div class="mute" style="font-size:12.5px;margin-top:8px">Click a drive to pick it from the list (type to find it; drives that aren't connected are listed too), or <b>Choose in Finder…</b> to click the exact folder, also on this Mac's internal drive. The folders don't need to exist yet; leave a folder empty to use the whole drive. The backup folders follow the main folder's name until you change them.</div>
     <label class="set" style="margin-top:14px"><input type="checkbox" id="sh_auto" ${old&&old.autoAdd?'checked':''}>Add memory cards automatically while this shoot is active <span class="mute">(only drives with camera folders such as DCIM or PRIVATE; otherwise DriveDex asks with one click)</span></label>
     <label class="set"><input type="checkbox" id="sh_media" ${!old||old.mediaOnly!==false?'checked':''}>Only check photos, videos and audio on the cards <span class="mute">(RAW, JPEG/HEIF, video and sound files; thumbnails, preview and proxy files such as Sony THMBNL and SUB folders or .LRV/.LRF, index, database and XML files are ignored)</span></label>
+    <label class="set"><input type="checkbox" id="sh_later" ${!old||old.deepLater!==false?'checked':''}>Deep check: compare with the main drive now, check the backups later <span class="mute">(faster during the shoot; the card's fingerprints are saved, so the backups can be checked later, even after the card was formatted)</span></label>
     <label class="set" id="sh_proxyrow" style="${!old||old.mediaOnly!==false?'display:none':''}"><input type="checkbox" id="sh_proxy" ${!old||old.skipProxies!==false?'checked':''}>Ignore GoPro / DJI preview files (.LRV, .THM) on the cards <span class="mute">(they're often not copied)</span></label>
     <div class="row" style="margin-top:14px"><button class="primary" id="sh_save">${old?'Save':'Start shoot'}</button><button id="sh_cancel">Cancel</button></div></div>`;
   const setRow=(r,spec)=>{r.dataset.key=spec.key||'';r.dataset.local=spec.local?'1':'';r.dataset.mac=spec.mac||'';
@@ -1288,7 +1289,7 @@ function editShoot(uuid){
     if(main.local&&!main.path){toast('Choose the folder on this Mac');return}
     const backups=[...document.querySelectorAll('#sh_bks .drow')].map(get).filter(b=>b.key);
     if(backups.some(b=>b.key==main.key&&b.path==main.path)){toast('A backup can\'t be the same folder as the main one');return}
-    const shoot={...(old||{}),uuid:old?old.uuid:'',name,main,backups,skipProxies:$('#sh_proxy').checked,mediaOnly:$('#sh_media').checked,autoAdd:$('#sh_auto').checked};
+    const shoot={...(old||{}),uuid:old?old.uuid:'',name,main,backups,skipProxies:$('#sh_proxy').checked,mediaOnly:$('#sh_media').checked,deepLater:$('#sh_later').checked,autoAdd:$('#sh_auto').checked};
     try{const r=await api('shootSave',{shoot,activate:!old});
       toast(old?'Saved':`“${name}” started. Plug in your cards: each one is added here automatically.`);
       await loadShoots();loadDrives();openShoot(r.uuid)}catch(e){toast(e.message)}};
@@ -1397,13 +1398,16 @@ async function drawShoot(uuid){
     if(!x.missing)return '<td class="r okc">✓ all</td>';
     const done=c.bytes?Math.min(99.9,Math.floor(1000*(c.bytes-x.missing_bytes)/c.bytes)/10):0;
     return `<td class="r"><a class="lnk warnc" data-miss="${esc(c.key)}" data-j="${j}">${x.missing.toLocaleString()} missing</a><div class="path">${done}% copied</div></td>`};
+  const deepMainOK=d=>!!d&&(d.state=='verified'||(d.state=='partial'&&d.dests&&d.dests[0]&&d.dests[0].connected&&!d.dests[0].missing&&!d.dests[0].different&&d.dests[0].ok>0));
+  const destName=j=>dests[j]?esc(dests[j].name):'?';
   const deepPct=l=>l&&l.total?Math.min(99,Math.floor(100*(l.done||0)/l.total)):0;
-  const deepLiveText=l=>!l?'':l.phase=='queued'?'Deep check queued':l.phase=='listing'?'Deep check: listing files…':`Deep check ${deepPct(l)}%`;
+  const deepLiveText=l=>!l?'':l.phase=='queued'?'Deep check queued':l.phase=='listing'?'Deep check: listing files…':`Deep check${l.mainOnly?' (main drive)':''} ${deepPct(l)}%`;
   const deepPill=c=>{const d=c.deep;
     if(c.deep_live)return `<span class="pill wait" data-deeplive="${esc(c.key)}" title="${esc((c.deep_live.file||''))}">${deepLiveText(c.deep_live)}</span>`;
     if(!d||!c.deep_valid)return '';
     const bad=(d.problems||[]).length;
     return d.state=='verified'?'<span class="pill safe" title="Every file on the card has an identical copy in the main folder and every backup folder (contents compared).">✓ Verified · safe to format</span>'
+      :d.state=='partial'&&deepMainOK(d)?`<span class="pill safe" title="Every file on the card has an identical copy in the main folder. The backups match by name and size; their contents are checked later against the card's saved fingerprints (see “Backups to check later”).">✓ Verified on main</span>`
       :d.state=='partial'?'<span class="pill copy" title="Every file matches on the drives that were connected. Connect the others and check again.">✓ Matches on connected drives</span>'
       :d.state=='problems'?`<a class="pill err lnk" data-deepres="${esc(c.key)}">⚠ ${bad>=300?'300+':bad} problem${bad==1?'':'s'} found</a>`:''};
   const deepNote=c=>{const d=c.deep;if(c.deep_live||!d)return'';
@@ -1437,18 +1441,20 @@ async function drawShoot(uuid){
   if(shootFmt){const c=cards.find(x=>x.key==shootFmt.key);
     if(!c||!c.online){shootFmt=null}
     else{const dv=(dByKey(c.key)||{}).name||c.vol||'';const generic=/^(no name|untitled|sd ?card|sdxc|sdhc|eos_digital|dji|gopro|card)$/i.test(dv.trim());
-      const suggest=(generic?(c.label||''):dv).slice(0,11);const deepOK=c.deep_valid&&c.deep&&c.deep.state=='verified';
+      const suggest=(generic?(c.label||''):dv).slice(0,11);const deepOK=c.deep_valid&&deepMainOK(c.deep),deepAll=deepOK&&c.deep.state=='verified';
       fmt=shootFmt.mode=='rename'?`<div class="card" id="fmtbox"><div class="row"><b>Rename “${esc(c.label)}”</b> <span class="mute">(now “${esc(dv)}”)</span><span style="flex:1"></span><button class="sm" id="fmt_cancel">Cancel</button></div>
           <div class="row" style="margin-top:8px"><input type="text" id="fmt_name" maxlength="11" value="${esc(suggest)}" style="width:180px"><button class="primary" id="fmt_rename">Rename card</button><span class="mute" style="font-size:12px">up to 11 characters · nothing on the card is erased</span></div></div>`
         :`<div class="card" id="fmtbox" style="border-color:var(--err)"><div class="row"><b>Format “${esc(c.label)}”</b> <span class="mute">(${esc(dv)}${c.bytes?' · '+hb(c.bytes)+' on it':''})</span><span style="flex:1"></span><button class="sm" id="fmt_cancel">Cancel</button></div>
-          <div style="margin:8px 0">${deepOK?'<span class="okc">✓ Deep check passed: every file has an identical copy on the main drive and every backup.</span>'
+          <div style="margin:8px 0">${deepAll?'<span class="okc">✓ Deep check passed: every file has an identical copy on the main drive and every backup.</span>'
+            :deepOK?'<span class="okc">✓ Deep check passed for the main drive: every file has an identical copy there.</span> <span class="mute">The backups match by name and size; check their contents later under “Backups to check later”.</span>'
             :'<span class="warnc">⚠ Only the quick check passed (same names and sizes). A deep check compares the contents too.</span><label class="set" style="margin:6px 0 0"><input type="checkbox" id="fmt_quick">Format anyway, without a deep check</label>'}</div>
           <div class="row"><span>Card name</span><input type="text" id="fmt_name" maxlength="11" value="${esc(suggest)}" style="width:180px"><span class="mute" style="font-size:12px">up to 11 characters · kept every time you format in DriveDex</span></div>
           <label class="set"><input type="checkbox" id="fmt_eject" checked>Eject the card when done</label>
           ${c.skipped?`<div class="warnc" style="font-size:12.5px;margin-bottom:4px">⚠ This also erases the ${c.skipped.toLocaleString()} file${c.skipped==1?'':'s'} you set aside as not part of this shoot. Make sure they're copied wherever they belong.</div>`:''}<div class="mute" style="font-size:12.5px">Erases <b>everything</b> on this card and sets it up as an empty card (exFAT; FAT32 for cards up to 32 GB). The camera creates its own folders by itself. Camera makers generally recommend formatting in the camera; if a camera ever complains about a card formatted here, format that card in the camera once.</div>
           <div class="row" style="margin-top:10px"><button class="danger" id="fmt_go" ${deepOK?'':'disabled title="Run a deep check first, or tick “Format anyway” above"'}>Erase and format</button>${deepOK?'':'<span class="mute" style="font-size:12px">needs a deep check, or “Format anyway”</span>'}</div></div>`}}
   let miss='';
-  if(shootMiss&&shootMiss.deep){const c=cards.find(x=>x.key==shootMiss.key),d=c&&c.deep;
+  if(shootMiss&&shootMiss.deep){let c=cards.find(x=>x.key==shootMiss.key),d=c&&c.deep;
+    if(!c)for(const x of cards)for(const h of x.history||[])if(h.key==shootMiss.key){c=x;d=h.deep}
     if(d&&(d.problems||[]).length){const dn=j=>j<0?'the card':(j==0?'main':'backup '+j)+' ('+esc(dests[j]?dests[j].name:'?')+')';
       miss=`<div class="card" id="missbox"><div class="row"><b>${esc(c.label)}: deep check problems</b><span style="flex:1"></span><button class="sm" id="missclose">Close</button></div>
         <div class="mute" style="font-size:12.5px;margin-top:4px">${(d.dests||[]).map((x,j)=>`${j==0?'Main':'Backup '+j}: ${x.connected?`${x.ok.toLocaleString()} identical${x.different?`, <span class="errc">${x.different} different</span>`:''}${x.missing?`, <span class="warnc">${x.missing} missing</span>`:''}`:'not connected'}`).join(' · ')}</div>
@@ -1458,6 +1464,19 @@ async function drawShoot(uuid){
     if(x&&x.missing)miss=`<div class="card" id="missbox"><div class="row"><b>${esc(c.label)}: ${x.missing.toLocaleString()} file${x.missing==1?'':'s'} not in ${shootMiss.j==0?'the main folder':'backup '+shootMiss.j} (${esc(dests[shootMiss.j].name)} › ${esc(dests[shootMiss.j].path||'whole drive')}) · ${hb(x.missing_bytes)}</b><span style="flex:1"></span><button class="sm" id="missclose">Close</button></div>
       <div class="misslist">${x.sample.map(f=>`<div>📄 ${esc(f.name)} <span class="mute">· ${hb(f.size)} · ${esc(f.parent||'/')}</span></div>`).join('')}${x.missing>x.sample.length?`<div class="mute">and ${(x.missing-x.sample.length).toLocaleString()} more</div>`:''}</div></div>`;
     else shootMiss=null}
+  // Rounds verified against the main drive whose backups are still to be checked against the saved fingerprints.
+  const laterList=[],live=st.live||{};
+  for(const c of cards){const hist=c.history||[];
+    if(c.deep&&c.deep_valid&&c.deep.hashed&&(c.deep.later||[]).length)laterList.push({key:c.key,label:c.label,round:hist.length+1,d:c.deep});
+    hist.forEach((h,i)=>{if(h.deep&&((h.deep.hashed&&(h.deep.later||[]).length)||(h.deep.laterAt&&h.deep.state=='problems')))laterList.push({key:h.key,label:c.label,round:i+1,d:h.deep})});
+    if(c.deep&&c.deep_valid&&c.deep.laterAt&&c.deep.state=='problems')laterList.push({key:c.key,label:c.label,round:hist.length+1,d:c.deep})}
+  const laterHTML=laterList.length?`<div class="card" id="laterbox"><h2 style="margin:0">Backups to check later</h2>
+    <div class="mute" style="font-size:12.5px;margin:2px 0 6px">These cards were verified against the main drive. Their fingerprints are saved, so DriveDex can compare the backups' contents any time, without the cards (also after formatting). Connect the backup drives and click <b>Check</b>.</div>
+    <table class="shtab">${laterList.map(x=>{const l=live['later:'+x.key],pend=x.d.later,conn=pend.filter(j=>dests[j]&&dests[j].online);
+      return `<tr><td class="n"><b>${esc(x.label)}</b>${laterList.some(y=>y!==x&&y.label==x.label)||x.round>1?` <span class="mute">round ${x.round}</span>`:''}<div class="path">${(x.d.files||0).toLocaleString()} files · ${hb(x.d.bytes||0)} · main drive ✓ ${ago(x.d.at)}</div></td>
+      <td>${pend.map(j=>`${j==0?'Main':'Backup '+j}: <b>${destName(j)}</b>${dests[j]&&dests[j].online?' <span class="okc">● connected</span>':' <span class="mute">not connected</span>'}`).join('<br>')}</td>
+      <td class="r" style="white-space:nowrap">${x.d.state=='problems'?`<a class="pill err lnk" data-deepres="${esc(x.key)}">⚠ ${(x.d.problems||[]).length} problem${(x.d.problems||[]).length==1?'':'s'}</a>`:l?`<span class="pill wait" data-laterlive="${esc(x.key)}">${l.phase=='checking'?'Checking '+deepPct(l)+'%':'Starting…'}</span> <button class="sm" data-laterstop="${esc(x.key)}">Stop</button>`
+        :conn.length?`<button class="sm primary" data-later="${esc(x.key)}" title="Read the copies on the connected backups and compare them with the card's saved fingerprints">Check${conn.length<pend.length?' connected':''}</button>`:'<span class="mute">connect a backup</span>'}</td></tr>`}).join('')}</table></div>`:'';
   let pick='';
   if(shootPick){const c=cards.find(x=>x.key==shootPick.key);
     if(!c){shootPick=null}
@@ -1468,14 +1487,17 @@ async function drawShoot(uuid){
   const dt=t=>t?new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   const rounds=cards.flatMap(c=>(c.history||[]).map(h=>({...h,label:c.label}))).sort((a,b)=>(b.end||0)-(a.end||0));
   const res=h=>{const f=h.formatted,deepOK=(h.deep&&h.deep.state=='verified')||(f&&f.deep);
-    return f?`<span class="okc">✓ ${deepOK?'verified':'safe'}</span> · formatted as ${esc(f.name)} <span class="mute">${dt(f.at)}</span>`
-      :h.deep&&h.deep.state=='verified'?'<span class="okc">✓ verified</span> · formatted elsewhere':h.state=='formatted'?'formatted (in the camera or elsewhere)':esc(h.state||'')};
+    const ds=h.deep&&h.deep.state;
+    if(f&&ds=='problems')return `<span class="errc">⚠ backups don't match</span> · formatted as ${esc(f.name)} <span class="mute">${dt(f.at)}</span>`;
+    return f?`<span class="okc">✓ ${ds=='partial'?'verified on main':deepOK?'verified':'safe'}</span>${ds=='partial'?' <span class="mute">(backups to check)</span>':''} · formatted as ${esc(f.name)} <span class="mute">${dt(f.at)}</span>`
+      :h.deep&&h.deep.state=='verified'?'<span class="okc">✓ verified</span> · formatted elsewhere'
+      :h.deep&&h.deep.state=='partial'?'<span class="okc">✓ verified on main</span> · backups to check':h.state=='formatted'?'formatted (in the camera or elsewhere)':esc(h.state||'')};
   const logHTML=cards.length?`<details class="card" id="cardlog" ${shootLogOpen?'open':''}><summary><b>Card log</b> <span class="mute">· ${rounds.length?`${rounds.length} earlier round${rounds.length==1?'':'s'}: what was on each card, and when it was formatted`:'no earlier rounds yet'}</span><button class="sm" id="sh_export" style="float:right;margin-top:-3px" title="Save the card log as a spreadsheet file (opens in Numbers or Excel): every card and round, including the current ones">Export log…</button></summary>
     ${rounds.length?'':'<div class="mute" style="font-size:12.5px;margin-top:8px">When a card is formatted and used again, its earlier rounds appear here. The export always includes the current round of every card.</div>'}
     ${rounds.length?`<table class="shtab" style="margin-top:8px"><tr><th>Card</th><th>Name then</th><th>Round</th><th class="r">Files</th><th class="r">Size</th><th>Result</th></tr>
     ${rounds.map(h=>`<tr><td><b>${esc(h.label||'')}</b></td><td class="mute">${esc(h.vol||'')}</td><td>${dt(h.start)} – ${dt(h.end)}</td><td class="r">${(h.files||0).toLocaleString()}</td><td class="r">${hb(h.bytes||0)}</td><td style="white-space:normal">${res(h)}</td></tr>`).join('')}</table>`:''}</details>`:'';
   const keepFmt=$('#fmt_name')?{v:$('#fmt_name').value,focus:document.activeElement&&document.activeElement.id=='fmt_name',q:$('#fmt_quick')&&$('#fmt_quick').checked,e:$('#fmt_eject')&&$('#fmt_eject').checked}:null;
-  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div>`+head+pend+table+pick+fmt+add+logHTML+miss;
+  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div>`+head+pend+table+laterHTML+pick+fmt+add+logHTML+miss;
   if($('#cardlog'))$('#cardlog').ontoggle=()=>{shootLogOpen=$('#cardlog').open};
   if(keepFmt&&$('#fmt_name')){$('#fmt_name').value=keepFmt.v;if(keepFmt.focus)$('#fmt_name').focus();if($('#fmt_quick'))$('#fmt_quick').checked=keepFmt.q;if($('#fmt_eject')&&keepFmt.e!=null)$('#fmt_eject').checked=keepFmt.e}
   // Without a deep check, "Erase and format" stays greyed out until "Format anyway" is ticked.
@@ -1526,14 +1548,17 @@ async function drawShoot(uuid){
   if($('#missclose'))$('#missclose').onclick=()=>{shootMiss=null;$('#missbox').remove()};
   document.querySelectorAll('[data-deepres]').forEach(a=>a.onclick=()=>{shootMiss={key:a.dataset.deepres,deep:true};drawShoot(uuid).then(()=>{const m=$('#missbox');if(m)m.scrollIntoView({block:'nearest'})})});
   document.querySelectorAll('[data-deep]').forEach(b=>b.onclick=()=>api('deepStart',{uuid,key:b.dataset.deep}).then(()=>{toast('Deep check started. It reads every file, so it takes about as long as copying the card. You can keep working.');drawShoot(uuid)}).catch(e=>toast(e.message)));
+  document.querySelectorAll('[data-later]').forEach(b=>b.onclick=()=>api('deepLater',{uuid,key:b.dataset.later}).then(()=>{toast('Checking the backups against the saved fingerprints…');setTimeout(()=>drawShoot(uuid),600)}).catch(e=>toast(e.message)));
+  document.querySelectorAll('[data-laterstop]').forEach(b=>b.onclick=()=>api('deepStop',{key:'later:'+b.dataset.laterstop}).then(()=>{toast('Stopping…');setTimeout(()=>drawShoot(uuid),1200)}));
   document.querySelectorAll('[data-deepstop]').forEach(b=>b.onclick=()=>api('deepStop',{key:b.dataset.deepstop}).then(()=>{toast('Stopping the deep check…');setTimeout(()=>drawShoot(uuid),1200)}));
   // While a deep check runs, update its progress every 1.5 s (the full page refresh is slower).
   clearInterval(deepTimer);
-  if(cards.some(c=>c.deep_live))deepTimer=setInterval(async()=>{
+  if(cards.some(c=>c.deep_live)||Object.keys(live).some(k=>k.startsWith('later:')))deepTimer=setInterval(async()=>{
     if(state.mode!='shoot'||state.uuid!=uuid){clearInterval(deepTimer);return}
     const live=await api('deepState').catch(()=>null);if(!live)return;
     let finished=false;
     document.querySelectorAll('[data-deeplive]').forEach(el=>{const l=live[el.dataset.deeplive];if(!l){finished=true;return}el.textContent=deepLiveText(l);el.title=l.file||''});
+    document.querySelectorAll('[data-laterlive]').forEach(el=>{const l=live['later:'+el.dataset.laterlive];if(!l){finished=true;return}el.textContent=l.phase=='checking'?'Checking '+deepPct(l)+'%':'Starting…';el.title=l.file||''});
     if(finished){clearInterval(deepTimer);drawShoot(uuid)}},1500);
 }
 // "Choose files…": the card's checked files grouped by the day they were recorded; untick what isn't part of the shoot.
