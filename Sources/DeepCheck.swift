@@ -146,7 +146,9 @@ final class DeepCheck {
         let mounts = [card.url] + dests.compactMap { $0.mount }
 
         setLive(key, ["phase": "listing", "started": t0.timeIntervalSince1970])
+        let skip = Shoots.skipSet((shoot["cards"] as? [[String: Any]] ?? []).first { $0["key"] as? String == key } ?? [:])
         let files = listFiles(card.url) { Shoots.counts($0, parent: $1, shoot: shoot) }   // only what the shoot checks
+            .filter { skip.isEmpty || !skip.contains($0.rel + "\u{0}" + String($0.size)) }   // minus files set aside
         for i in dests.indices {
             guard let root = dests[i].root else { continue }
             var idx: [String: [URL]] = [:]

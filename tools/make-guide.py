@@ -55,7 +55,7 @@ def table(rows, w1):
     t=Table([[P(a),P(b)] for a,b in rows], colWidths=[w1, CW-w1])
     t.setStyle(TableStyle([('LINEBELOW',(0,0),(-1,-1),0.5,LINE),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)])); return t
 def footer(c,d):
-    c.saveState(); c.setFont('Helvetica',8); c.setFillColor(MUTE); c.drawString(M,12*mm,'DriveDex user guide · version 2.17'); c.drawRightString(W-M,12*mm,str(d.page)); c.restoreState()
+    c.saveState(); c.setFont('Helvetica',8); c.setFillColor(MUTE); c.drawString(M,12*mm,'DriveDex user guide · version 2.18'); c.drawRightString(W-M,12*mm,str(d.page)); c.restoreState()
 def cover(c,d):
     c.saveState(); c.setFillColor(TINT); c.rect(0,H-118*mm,W,118*mm,stroke=0,fill=1)
     c.drawImage(ICON, M-4*mm, H-78*mm, 42*mm, 42*mm, mask='auto')
@@ -191,6 +191,7 @@ s+=[P('11  Shoot mode: memory cards', h1),
     table([('<b>One row per card</b>','A card formatted in DriveDex is recognised when you plug it in again: same row, a new round, no question. A card formatted in the camera is recognised by its name if it has a fixed one (e.g. "CHRIS SD1"; generic names like NO NAME don\'t count). Earlier rounds (files, size, verified or safe, when formatted) are in the <b>Card log</b> below the cards.'),
            ('<b>Export log…</b>','In the <b>Card log</b> bar below the cards. Saves the card log as a spreadsheet file (CSV, opens in Numbers or Excel), starting in the shoot\'s main folder so you can keep it with the footage: every card and round with files, size, result, deep check and formatting.'),
            ('<b>Rename a card</b>','Click its name, e.g. "GoPro 3" or "FX6 A".'),
+           ('<b>Choose files</b>','A card that still holds clips from an earlier shoot: click <b>Choose files…</b>. The card\'s files are listed by the day they were recorded; untick the days (or single files) that aren\'t part of this shoot. They\'re left out of the check, so the card can be safe to format once the rest is copied. The card shows "N set aside"; click it to change. Formatting erases set-aside files too, and the format window reminds you.'),
            ('<b>Add a card</b>','A card that isn\'t listed (for example one DriveDex already knew as a normal drive): <b>+ Add a card…</b> below the list, then pick it or click it in Finder.'),('<b>Format a card</b>','When a connected card is <b>safe to format</b>, click <b>Format…</b>: DriveDex erases it and formats it with the <b>same name</b> (or a new one, up to 11 characters), and ejects it. Shown only for safe cards; without a deep check you have to confirm "format anyway". Camera makers generally recommend formatting in the camera: use this for cameras that work fine with computer-formatted cards (for example action cameras), and format in the camera if one ever complains.'),
            ('<b>Rename a card</b>','<b>Rename…</b> changes the card\'s name without erasing anything, e.g. after formatting it in the camera.'),
            ('<b>Remove a card</b>','The <b>&#10005;</b> button takes a card out of the shoot (it isn\'t added to that shoot again).'),

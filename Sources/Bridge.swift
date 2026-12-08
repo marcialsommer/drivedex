@@ -461,6 +461,21 @@ enum Bridge {
         case "deepState":
             return DeepCheck.shared.state()
 
+        case "cardFiles":   // every checked file on a card, with its date, for "Choose files…"
+            guard let s = Shoots.get(db, str("uuid")),
+                  let c = (s["cards"] as? [[String: Any]] ?? []).first(where: { $0["key"] as? String == str("key") }),
+                  let d = db.row("SELECT id, gen FROM drives WHERE key=?", [str("key")]), let id = d["id"] as? Int, let gen = d["gen"] as? Int
+            else { return err("The card hasn't been read yet.") }
+            let skip = Shoots.skipSet(c)
+            var out: [[String: Any]] = []
+            for r in db.rows("SELECT name, parent, size, mtime FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1 ORDER BY mtime", [id, gen]) {
+                let n = r["name"] as? String ?? "", p = r["parent"] as? String ?? "", size = Int64(r["size"] as? Int ?? 0)
+                guard Shoots.counts(n, parent: p, shoot: s) else { continue }
+                let k = Shoots.skipKey(p, n, size)
+                out.append(["name": n, "parent": p, "size": size, "mtime": r["mtime"] ?? 0, "k": k, "skip": skip.contains(k)])
+            }
+            return ["files": out]
+
         case "shootStatus":
             return Shoots.status(db, str("uuid"))
 
@@ -471,6 +486,11 @@ enum Bridge {
             switch str("op") {
             case "label":
                 if let i = cards.firstIndex(where: { $0["key"] as? String == key }) { cards[i]["label"] = str("label") }
+            case "skip":   // files on the card that aren't part of this shoot (the user's choice)
+                let keys = (a["keys"] as? [Any] ?? []).compactMap { $0 as? String }
+                if let i = cards.firstIndex(where: { $0["key"] as? String == key }) {
+                    if keys.isEmpty { cards[i].removeValue(forKey: "skip") } else { cards[i]["skip"] = Array(keys.prefix(50000)) }
+                }
             case "remove":
                 cards.removeAll { $0["key"] as? String == key }
                 var nc = s["notCards"] as? [String] ?? []

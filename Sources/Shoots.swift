@@ -127,12 +127,19 @@ enum Shoots {
         ((c["ready"] as? [String: Any])?["name"] as? String) ?? ((c["formatted"] as? [String: Any])?["name"] as? String) ?? (c["vol"] as? String ?? "")
     }
 
+    /// Key of a card file the user set aside ("not part of this shoot"): path on the card + size.
+    static func skipKey(_ parent: String, _ name: String, _ size: Int64) -> String {
+        (parent.isEmpty ? name : parent + "/" + name) + "\u{0}" + String(size)
+    }
+    static func skipSet(_ c: [String: Any]) -> Set<String> { Set(c["skip"] as? [String] ?? []) }
+
     /// Counted files and bytes in a card's catalog.
-    static func cardStats(_ db: DB, key: String, shoot s: [String: Any]) -> (Int, Int64) {
+    static func cardStats(_ db: DB, key: String, shoot s: [String: Any], skip: Set<String> = []) -> (Int, Int64) {
         guard let d = db.row("SELECT id, gen FROM drives WHERE key=?", [key]), let id = d["id"] as? Int, let gen = d["gen"] as? Int else { return (0, 0) }
         var n = 0, b: Int64 = 0
         for r in db.rows("SELECT name, parent, size FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1", [id, gen]) {
-            if counts(r["name"] as? String ?? "", parent: r["parent"] as? String ?? "", shoot: s) { n += 1; b += Int64(r["size"] as? Int ?? 0) }
+            let name = r["name"] as? String ?? "", parent = r["parent"] as? String ?? "", size = Int64(r["size"] as? Int ?? 0)
+            if counts(name, parent: parent, shoot: s) && !skip.contains(skipKey(parent, name, size)) { n += 1; b += size }
         }
         return (n, b)
     }
@@ -140,12 +147,13 @@ enum Shoots {
     /// A record of the card's current round, for its history (the log).
     static func roundSnapshot(_ db: DB, _ c: [String: Any], shoot s: [String: Any], state: String? = nil) -> [String: Any] {
         let key = c["key"] as? String ?? ""
-        let (n, b) = cardStats(db, key: key, shoot: s)
+        let (n, b) = cardStats(db, key: key, shoot: s, skip: skipSet(c))
         var r: [String: Any] = ["key": key, "vol": c["vol"] ?? "", "start": c["roundStart"] ?? c["added"] ?? 0,
                                 "end": Date().timeIntervalSince1970, "files": n, "bytes": b, "mac": c["mac"] ?? ""]
         if let deep = c["deep"] as? [String: Any] { r["deep"] = ["state": deep["state"] ?? "", "at": deep["at"] ?? 0] as [String: Any] }
         if let f = c["formatted"] { r["formatted"] = f }
         if let st = state { r["state"] = st }
+        if let sk = c["skip"] as? [String], !sk.isEmpty { r["skipped"] = sk.count }
         return r
     }
 
@@ -156,7 +164,7 @@ enum Shoots {
         hist.append(roundSnapshot(db, c, shoot: s, state: state))
         c["history"] = Array(hist.suffix(300))
         c["key"] = newKey; c["vol"] = vol; c["roundStart"] = start ?? Date().timeIntervalSince1970; c["mac"] = SyncFolder.machine
-        for k in ["deep", "formatted", "ready"] { c.removeValue(forKey: k) }
+        for k in ["deep", "formatted", "ready", "skip"] { c.removeValue(forKey: k) }
     }
 
     /// A row this newly plugged-in card continues: same fixed name as that row's card (or the name DriveDex formatted
@@ -344,17 +352,19 @@ enum Shoots {
                 out["state"] = (d["status"] as? String) == "error" ? "error" : "waiting"
                 out["detail"] = d["status_detail"] ?? ""; cards.append(out); continue
             }
-            var ignored = 0
+            var ignored = 0, skipped = 0
+            let skip = skipSet(c)
             var files: [(name: String, parent: String, size: Int64, key: String)] = []
             for r in db.rows("SELECT name, parent, size FROM entries WHERE drive_id=? AND gen=? AND is_dir <> 1", [id, gen]) {
                 let n = r["name"] as? String ?? ""
                 if !counts(n, parent: r["parent"] as? String ?? "", shoot: s) { ignored += 1; continue }
                 let size = Int64(r["size"] as? Int ?? 0)
+                if !skip.isEmpty && skip.contains(skipKey(r["parent"] as? String ?? "", n, size)) { skipped += 1; continue }
                 files.append((n, r["parent"] as? String ?? "", size, fileKey(n, size)))
             }
             let total = files.reduce(Int64(0)) { $0 + $1.size }
             var per: [[String: Any]] = []
-            var safe = !files.isEmpty
+            var safe = !files.isEmpty || skipped > 0     // all set aside: nothing of this shoot left on it
             for dest in dests {
                 let missing = files.filter { !dest.have.contains($0.key) }
                 let missBytes = missing.reduce(Int64(0)) { $0 + $1.size }
@@ -369,8 +379,8 @@ enum Shoots {
                 if out["deep_valid"] as? Bool == true, deep["state"] as? String == "problems" { safe = false }
             }
             if safe { safeCount += 1 }
-            out["state"] = files.isEmpty ? "empty" : safe ? "safe" : "copying"
-            out["files"] = files.count; out["bytes"] = total; out["dests"] = per; out["ignored"] = ignored
+            out["state"] = files.isEmpty && skipped == 0 ? "empty" : safe ? "safe" : "copying"
+            out["files"] = files.count; out["bytes"] = total; out["dests"] = per; out["ignored"] = ignored; out["skipped"] = skipped
             cards.append(out)
         }
         return [
