@@ -143,6 +143,8 @@ details.more[open] summary{margin-bottom:6px}
 select.sm{padding:3px 6px;font-size:12px}
 .okc{color:var(--ok)}a.lnk.warnc{color:var(--warn)}a.lnk.errc{color:var(--err)}.warnc{color:var(--warn)}.errc{color:var(--err)}
 a.lnk{color:var(--acc);cursor:pointer}
+.srch td.n{min-width:170px;width:auto}.srch td.wcell{white-space:normal;width:34%;min-width:120px;max-width:340px}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cleant td{vertical-align:middle}.cleant tr.isdone{opacity:.55}.cleant td.n{word-break:break-word}
 body{-webkit-user-select:none;cursor:default} input,textarea,td.n,.path{-webkit-user-select:text}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;max-width:min(640px,90vw);z-index:60;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);line-height:1.4}
@@ -1161,11 +1163,11 @@ function drawSearch(r){
   const res=state.res,total=r.per_drive.reduce((a,x)=>a+x.n,0);
   const where=e=>{const d=drives.find(x=>x.id==e.drive_id)||{};return `<span class="dot ${d.online?'on':''}" style="display:inline-block;margin-right:4px"></span>${esc(e.drive)}${!d.online&&d.notes?`<div class="path">${esc(d.notes.split('\n')[0].slice(0,40))}</div>`:''}`};
   const row=g=>{const multi=g.items.length>1,open=openGroups.has(g.key);
-    return `<tr class="click" data-g="${esc(g.key)}"><td class="n"><span class="ic">${icon(g)}</span>${esc(g.name)}<div class="path">${multi?`${g.items.length} copies`:esc(g.parent||'/')}</div></td>
-      <td>${multi?`<span class="mute">${open?'▾':'▸'}</span> on ${g.items.length} drives: ${esc([...new Set(g.items.map(x=>x.drive))].join(', '))}`:where(g)}</td><td class="r">${hb(g.size)}</td><td class="r hide-sm">${date(g.mtime)}</td></tr>`
-      +(multi&&open?g.items.map(e=>`<tr class="click sub" data-id="${e.id}"><td class="n" style="padding-left:34px"><div class="path">${esc(e.parent||'/')}</div></td><td>${where(e)}</td><td></td><td class="r hide-sm">${date(e.mtime)}</td></tr>`).join(''):'')};
+    return `<tr class="click" data-g="${esc(g.key)}"><td class="n"><span class="ic">${icon(g)}</span>${esc(g.name)}<div class="path">${multi?(new Set(g.items.map(x=>x.parent)).size==1?esc(g.parent||'/'):'in different folders'):esc(g.parent||'/')}</div></td>
+      <td class="wcell">${multi?(()=>{const names=[...new Set(g.items.map(x=>x.drive))];return `<span class="mute">${open?'▾':'▸'}</span> On ${names.length} drive${names.length==1?'':'s'}<div class="path clamp2" title="${esc(names.join(', '))}">${esc(names.join(', '))}</div>`})():where(g)}</td><td class="r">${hb(g.size)}</td><td class="r hide-sm">${date(g.mtime)}</td></tr>`
+      +(multi&&open?g.items.map(e=>`<tr class="click sub" data-id="${e.id}"><td class="n" style="padding-left:34px"><div class="path">${esc(e.parent||'/')}</div></td><td class="wcell">${where(e)}</td><td></td><td class="r hide-sm">${date(e.mtime)}</td></tr>`).join(''):'')};
   $('#view').innerHTML=`<div class="navrow">${navHTML()}</div><div class="card"><b>${total.toLocaleString()} match${total==1?'':'es'}</b>${groups.length<res.length?` <span class="mute">· ${groups.length.toLocaleString()} different items</span>`:''}${total>res.length?` <span class="mute">(showing first ${res.length})</span>`:''}<div style="margin-top:8px">${r.per_drive.map(p=>`<span class="chip" data-d="${p.drive_id}">${esc(p.drive)} · ${p.n.toLocaleString()}</span>`).join('')||'<span class="mute">Nothing found on any catalogued drive.</span>'}</div></div>
-  ${groups.length?`<table>${th('name','Name')}<th>Drive</th>${th('size','Size','r')}${th('mtime','Modified','r hide-sm')}${sorter(groups).map(row).join('')}</table>`:''}`;
+  ${groups.length?`<table class="srch">${th('name','Name')}<th>Drive</th>${th('size','Size','r')}${th('mtime','Modified','r hide-sm')}${sorter(groups).map(row).join('')}</table>`:''}`;
   bindSort(()=>drawSearch(r));
   document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{$('#scope').value=c.dataset.d;doSearch()});
   const go=e=>{if(e.is_dir==1)openDrive(e.drive_id,e.parent?e.parent+'/'+e.name:e.name);else openDrive(e.drive_id,e.parent,e.name)};
