@@ -142,10 +142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         menu.delegate = self            // rebuilt every time it opens (see menuNeedsUpdate)
         statusItem.menu = menu
         statusItem.isVisible = Settings.showMenuBarIcon   // can be hidden in Settings
-        refreshStatusIcon()
-        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshStatusIcon() }
-        }
+        refreshStatusIcon()   // set once: re-setting it (and its tooltip) every 30 s made a stray "DriveDex"
+                              // tooltip pop up in other apps' windows on recent macOS
     }
 
     /// The menu-bar icon: always the plain drive symbol.
@@ -154,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let img = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: "DriveDex")
         img?.isTemplate = true
         statusItem.button?.image = img
-        statusItem.button?.toolTip = "DriveDex"
+        statusItem.button?.toolTip = nil   // no tooltip: it could show up in other windows
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -181,7 +179,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit DriveDex", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        refreshStatusIcon()
     }
 
     @objc func openDriveFromMenu(_ sender: NSMenuItem) {

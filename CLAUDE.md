@@ -108,7 +108,8 @@ Key facts:
   formats DJI action-cam cards here (fixed names like "CHRIS SD1"), Sony/drone cards in camera.
 - Needs attention: items with a `key` (numbers included: none/miss/rem/err/nobk) can be marked done (`doneAtt`, bridge
   `doneAttention`/`setDoneAttention`, synced in prefs.json); "Show done" toggle; keys no longer present are pruned.
-  Menu-bar icon is always plain and its menu has no backup warnings (owner's wish, v2.8.2).
+  Menu-bar icon is always plain and its menu has no backup warnings (owner's wish, v2.8.2). The icon is set once, with no tooltip
+  (v2.19.2: re-setting it + tooltip every 30 s made a stray "DriveDex" tooltip appear in other apps' windows).
 - One row per physical card (v2.9): formatting gives a card a new volume UUID/key. `CardTools.format` finds the new key
   after erasing and calls `Shoots.startRound` (old round → `cards[i]["history"]`, row gets new key + `ready`). Cards
   formatted elsewhere continue a row by fixed name (`continuedRow`: non-generic name = row's `nextName`, old key not
