@@ -126,6 +126,12 @@ Key facts:
   folder pair, >=200 MB), old (SSD only: level-1/2 folders >=20 GB, newest file >1 year). Excluded folders skipped. UI
   `openCleanup(drive)` (mode `cleanup`, in Back/Forward), links on the Overview and the Info tab; results cached per drive
   by last_scan. "Keep" hides an item (key `driveKey|kind|path`, synced in prefs.json). DriveDex never deletes: Show in Finder.
+- Connected drives (v2.20; owner: the always-connected NAS never showed up because it was in "Never scan these drives"):
+  sidebar **+** → `openConnected()` (mode `connected`, polls every 5 s). Bridge `connectedAll` = `Scanner.connectedOverview()`:
+  every mounted /Volumes volume via `Scanner.inspect` (eligible minus the ignore list / skip-disk-images filters) with status
+  catalogued / scanning / queued / ignored / diskimage / card / waiting / new. `catalogVolume` {path, asDrive} takes it off
+  ignoreVolumes (synced), optionally marks a card as a drive, dismisses the pending notice and scans approved. `connectShare`
+  {id | url} opens an smb/afp/nfs/cifs URL with NSWorkspace (macOS mounts it, asks for the password); drives' `source` holds the share URL.
 - Renames (v2.14): drives are keyed by volume UUID, so a Finder rename keeps everything. `didRenameVolumeNotification`
   → forced rescan; `upsertDrive` sets `renamed_from` when the volume name changes and a DriveDex `label` differs → notice
   "Use new name / Keep" (bridge `resolveRename`). Renaming in DriveDex on a connected drive offers bridge `renameVolume`

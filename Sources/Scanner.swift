@@ -161,24 +161,29 @@ final class Scanner {
 
     /// Volumes under /Volumes that DriveDex should catalog.
     static func eligible(_ url: URL) -> VolumeInfo? {
+        let ignore = Settings.ignoreVolumes
+        if ignore.contains(url.lastPathComponent) { return nil }
+        guard let v = inspect(url) else { return nil }
+        if v.isDiskImage && Settings.skipDiskImages { return nil }
+        if ignore.contains(v.name) { return nil }
+        return v
+    }
+
+    /// A volume under /Volumes with its card / disk-image flags, before the "never scan" list and Settings are applied.
+    static func inspect(_ url: URL) -> VolumeInfo? {
         let path = url.standardizedFileURL.path
         guard path.hasPrefix("/Volumes/") else { return nil }
-        let folder = url.lastPathComponent
-        if folder.hasPrefix(".") { return nil }
-        let ignore = Settings.ignoreVolumes
-        if ignore.contains(folder) { return nil }
+        if url.lastPathComponent.hasPrefix(".") { return nil }
         guard var v = volumeInfo(url) else { return nil }
         // App installers (.dmg with an "Applications" shortcut) are never worth cataloguing.
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: url.appendingPathComponent("Applications").path)) == "/Applications" {
             v.isDiskImage = true
         }
-        if v.isDiskImage && Settings.skipDiskImages { return nil }
         // Camera folders (DCIM, PRIVATE, …) on a drive of up to 1 TB: a memory card in a reader DriveDex didn't recognise.
         if !v.isCard, v.kind == "drive", !v.isDiskImage, (v.total ?? 0) > 0, (v.total ?? 0) <= 1_100_000_000_000, Shoots.looksLikeCard(v) {
             v.isCard = true
         }
         if Settings.notCardKeys.contains(v.key) { v.isCard = false }   // the user said it's not a memory card
-        if ignore.contains(v.name) { return nil }
         return v
     }
 
@@ -250,6 +255,54 @@ final class Scanner {
         return pendingNew.values.sorted { $0.name < $1.name }.map {
             ["key": $0.key, "name": $0.name, "kind": $0.kind, "total": $0.total ?? 0, "used": ($0.total ?? 0) - ($0.free ?? 0), "card": $0.isCard, "source": $0.source]
         }
+    }
+
+    /// Every drive / share mounted on this Mac, also the ones DriveDex leaves out, and why ("Connected drives" page).
+    func connectedOverview() -> [[String: Any]] {
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
+        let ignore = Settings.ignoreVolumes
+        let q = queueState()
+        lock.lock(); let waiting = Set(pendingNew.keys); lock.unlock()
+        var out: [[String: Any]] = []
+        for url in urls {
+            guard let v = Scanner.inspect(url) else { continue }
+            if v.kind == "internal" { continue }
+            let row = db.row("SELECT id, is_card FROM drives WHERE key=?", [v.key])
+            let isCardRow = (row?["is_card"] as? Int) ?? 0
+            var status = "new"
+            if ignore.contains(url.lastPathComponent) || ignore.contains(v.name) { status = "ignored" }
+            else if v.isDiskImage && Settings.skipDiskImages { status = "diskimage" }
+            else if v.isCard && isCardRow != -1 { status = "card" }
+            else if row != nil { status = q.queued.contains(v.key) ? "queued" : (q.busy && isScanning(v.key) ? "scanning" : "catalogued") }
+            else if waiting.contains(v.key) { status = "waiting" }
+            var d: [String: Any] = ["key": v.key, "name": v.name, "kind": v.kind, "media": v.media, "source": v.source,
+                                    "path": url.standardizedFileURL.path, "total": v.total ?? 0,
+                                    "used": (v.total ?? 0) - (v.free ?? 0), "status": status]
+            if let id = row?["id"] as? Int, isCardRow != 1 { d["id"] = id }
+            out.append(d)
+        }
+        return out.sorted { ($0["name"] as? String ?? "").localizedStandardCompare($1["name"] as? String ?? "") == .orderedAscending }
+    }
+
+    private func isScanning(_ key: String) -> Bool { lock.lock(); defer { lock.unlock() }; return current == key }
+
+    /// The user asked for this mounted volume to be catalogued: off the "never scan" list, then scanned now.
+    func catalogVolume(_ path: String, asDrive: Bool) -> String? {
+        guard var v = Scanner.inspect(URL(fileURLWithPath: path)) else { return "That drive isn't connected any more." }
+        var names = Settings.ignoreVolumes
+        let before = names.count
+        names.removeAll { $0 == v.name || $0 == v.url.lastPathComponent }
+        if names.count != before { Settings.d.set(names, forKey: "ignoreVolumes"); exportPrefs() }
+        if asDrive && v.isCard {                       // a memory card the user wants as a normal drive
+            var nc = Settings.notCardKeys
+            if !nc.contains(v.key) { nc.append(v.key); Settings.d.set(nc, forKey: "notCardKeys") }
+            db.run("UPDATE drives SET is_card=-1 WHERE key=?", [v.key])
+            if let id = db.row("SELECT id FROM drives WHERE key=?", [v.key])?["id"] as? Int { db.touchMeta([id]); exportMeta([id]) }
+            v.isCard = false
+        }
+        dismiss(v.key)
+        enqueue(v, force: true, approved: true)
+        return nil
     }
 
     func approve(_ key: String) {

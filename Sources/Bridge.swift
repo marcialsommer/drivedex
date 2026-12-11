@@ -622,6 +622,23 @@ enum Bridge {
             }
             return ok
 
+        case "connectedAll":   // "Connected drives" page: everything mounted, also what DriveDex leaves out
+            return Scanner.shared.connectedOverview()
+
+        case "catalogVolume":
+            if let e = Scanner.shared.catalogVolume(str("path"), asDrive: (a["asDrive"] as? Bool) ?? false) { return err(e) }
+            return ok
+
+        case "connectShare":   // mount a NAS share: macOS asks for the password (or takes it from the keychain)
+            var link = str("url").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let id = int("id"), let src = db.row("SELECT source FROM drives WHERE id=?", [id])?["source"] as? String { link = src }
+            if !link.contains("://") { link = "smb://" + link }
+            if !link.contains("%") { link = link.replacingOccurrences(of: " ", with: "%20") }
+            guard let url = URL(string: link), let scheme = url.scheme?.lowercased(), ["smb", "afp", "nfs", "cifs"].contains(scheme),
+                  url.host != nil else { return err("That isn't a server address. It looks like smb://name-of-your-nas/share.") }
+            DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+            return ok
+
         case "scanConnected":
             Scanner.shared.scanAllConnected(force: true)
             return ok

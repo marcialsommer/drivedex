@@ -31,6 +31,7 @@
 - **Remembers where drives live.** A location note ("office, top drawer") and which Mac last saw each drive, shown in the drive list and in search results.
 - **Works across your Macs.** Share the catalog through iCloud Drive, Google Drive or Dropbox, so every Mac sees every drive.
 - **Ask Claude about your drives.** Export a readable overview of all drives and backups and drop it into a chat with Claude for advice on storage, naming and backup strategy.
+- **Connected drives.** The + button lists every drive and NAS share connected right now, including the ones DriveDex leaves out and why, with "Catalog it" and one-click "Connect" for your NAS shares.
 - **Free up space.** Suggestions from the catalog (offline drives too): editing caches, proxies and render files, camera preview files (LRV/THM/LRF, Sony THMBNL), JPEGs next to RAWs, the same files twice on one drive, and big folders on SSDs untouched for a year. DriveDex never deletes anything; "Show in Finder" and you decide.
 - **Speed test per drive.** Read speed from files already on the drive, and an optional write test; results are kept so you can spot a drive getting slower.
 - **Updates itself.** One click installs new versions.

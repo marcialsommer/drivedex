@@ -178,6 +178,7 @@ th[data-hk]{cursor:pointer}
 .misslist{font-size:12.5px;max-height:260px;overflow:auto;margin-top:6px}.misslist div{padding:2px 0}
 .ej{border:0;background:transparent;color:var(--mute);padding:0 3px;margin:0 -4px 0 -6px;font-size:13px;line-height:18px;border-radius:5px;flex:none}
 .ej:hover{color:var(--ink);background:var(--bg)}
+#addvol{padding:6px 9px;font-weight:600}.connrow{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px}.connrow+.connrow{margin-top:4px}.connnew{background:var(--accbg)}.connn{flex:1;min-width:0}.connsrc{font-size:12px;overflow-wrap:anywhere}.connst{font-size:12.5px;margin-top:2px}.connb{white-space:nowrap;flex-shrink:0}
 #compact{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px}#compact.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
 .barrow{display:flex;align-items:center;gap:8px;margin:5px 0 0 16px}.barrow .bar{flex:1;margin:0}
 .barrow.kbar{margin:4px 0 2px 16px;height:auto}.barrow.kbar .bar{height:3px}
@@ -217,7 +218,7 @@ button:disabled{opacity:.45;cursor:not-allowed;border-color:var(--line)}button.d
 <button id="gear" title="Settings">⚙︎ Settings</button>
 </header>
 <div id="activity" class="activity" style="display:none"></div>
-<main><nav><div class="sidetabs"><button class="stab" data-side="drives">Drives</button><button class="stab" data-side="shoots">Shoots</button></div><div class="hd" id="drvhd"><span id="hdtitle"></span><span style="flex:1"></span><button id="compact" title="Compact list"></button><button id="scanall" title="Rescan every connected drive now">↻ Rescan</button></div><div id="navfixed"></div><div id="drives"></div></nav><div id="navgrip" title="Drag to resize · double-click to reset"></div>
+<main><nav><div class="sidetabs"><button class="stab" data-side="drives">Drives</button><button class="stab" data-side="shoots">Shoots</button></div><div class="hd" id="drvhd"><span id="hdtitle"></span><span style="flex:1"></span><button id="compact" title="Compact list"></button><button id="addvol" title="Connected drives: add a drive or NAS that isn’t listed, or connect to your NAS">＋</button><button id="scanall" title="Rescan every connected drive now">↻ Rescan</button></div><div id="navfixed"></div><div id="drives"></div></nav><div id="navgrip" title="Drag to resize · double-click to reset"></div>
 <section id="view"></section></main><div id="toast"></div><div id="ctx"></div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -524,6 +525,53 @@ const CLEAN_KINDS=[
   ['old','Not changed for over a year','Big folders on SSDs that haven’t changed for a year. Better on an archive drive, so the fast drive has room for current work.']];
 let cleanCache={},cleanKept=null,cleanShowKept=false,cleanOpen={},cleanTok=0,cleanItems=[];
 const cleanKey=(d,x)=>d.key+'|'+x.kind+'|'+x.path;
+// "Connected drives" (＋ in the sidebar): everything mounted on this Mac, why a drive isn't listed, and connecting the NAS
+const urlDec=x=>{try{return decodeURIComponent(x)}catch(e){return x}};
+let connTimer=null,connList=null,connBusy=false;
+async function openConnected(){
+  enterPage({mode:'connected'});connList=null;drawConnected();noteNav();
+  await refreshConnected();
+  clearInterval(connTimer);connTimer=setInterval(()=>{if(state.mode!='connected'){clearInterval(connTimer);connTimer=null;return}refreshConnected()},5000)}
+async function refreshConnected(){if(connBusy)return;connBusy=true;
+  try{const r=await api('connectedAll');if(Array.isArray(r))connList=r}catch(e){}connBusy=false;
+  if(state.mode=='connected'&&!document.activeElement.matches('#connurl'))drawConnected()}
+const CONN_STATUS={catalogued:'In your drives',scanning:'Scanning now…',queued:'Waiting for its turn to be scanned',
+  ignored:'Left out: it’s in <b>Never scan these drives</b> (Settings). That list is shared by all your Macs.',
+  diskimage:'Disk image: left out because of <b>Skip disk images</b> (Settings).',
+  card:'Memory card: these are checked in a shoot, not catalogued as drives.',
+  waiting:'Not catalogued yet: waiting for your OK.',new:'Not catalogued yet.'};
+function drawConnected(){
+  if(state.mode!='connected')return;
+  const list=connList||[];
+  const kindOf=v=>v.kind=='network'?'NAS':v.media=='ssd'?'SSD':v.media=='hdd'?'HDD':'Drive';
+  const btn=(v,i)=>{
+    if(v.id&&['catalogued','scanning','queued'].includes(v.status))return `<button class="sm" data-copendrv="${v.id}">Open</button>`;
+    if(v.status=='diskimage')return'';
+    if(v.status=='card')return (activeShoot()?`<button class="sm primary" data-cshoot="${i}">Add to “${esc(activeShoot().name)}”</button> `:'')+`<button class="sm" data-cadd="${i}" data-asdrive="1">Add to my drives</button>`;
+    return `<button class="sm primary" data-cadd="${i}">Catalog it</button>`};
+  const rows=list.map((v,i)=>`<div class="connrow ${v.status=='catalogued'?'':'connnew'}"><div class="connn"><div><b>${esc(v.name)}</b><span class="tag">${kindOf(v)}</span>${v.total?` <span class="mute" style="font-size:12px;margin-left:6px">${hb(v.total)}</span>`:''}</div>
+    ${v.kind=='network'&&v.source?`<div class="mute connsrc">${esc(urlDec(v.source))}</div>`:''}<div class="connst">${CONN_STATUS[v.status]||''}</div></div><div class="connb">${btn(v,i)}</div></div>`).join('');
+  const offNas=realDrives().filter(d=>d.kind=='network'&&!d.online&&/^(smb|afp|nfs|cifs):\/\//i.test(d.source||''));
+  const nas=`<div class="card"><h2 style="margin:0 0 4px">Connect to your NAS</h2>
+    <div class="mute" style="font-size:12px;margin-bottom:8px">Mounts a share like the Finder’s “Connect to Server” (⌘K). macOS asks for the password the first time.</div>
+    ${offNas.map(d=>`<div class="row" style="margin:4px 0"><span class="dot"></span><b>${esc(d.display)}</b><span class="mute" style="font-size:12px">${esc(urlDec(d.source))}</span><span style="flex:1"></span><button class="sm primary" data-cnas="${d.id}">Connect</button></div>`).join('')}
+    <div class="row" style="margin-top:8px"><input type="text" id="connurl" placeholder="smb://name-of-your-nas/share" style="flex:1;min-width:0" autocomplete="off" spellcheck="false"><button class="sm" id="connbtn">Connect</button></div></div>`;
+  $('#view').innerHTML=`<div class="navrow">${navHTML()}</div><div class="row" style="margin:2px 2px 4px"><h2 style="margin:0">Connected drives</h2><span style="flex:1"></span><button class="sm" id="connrescan" title="Rescan every connected drive now">↻ Rescan all</button></div>
+  <div class="mute" style="font-size:12px;margin:0 2px 10px">Everything this Mac has connected right now, also the drives DriveDex leaves out, and why.</div>
+  <div class="card">${connList==null?'<div class="row mute"><span class="spin"></span><span>Looking…</span></div>':list.length?rows:'<div class="mute">No external drives or network shares are connected.</div>'}</div>${nas}`;
+  document.querySelectorAll('[data-copendrv]').forEach(b=>b.onclick=()=>openDrive(+b.dataset.copendrv,''));
+  document.querySelectorAll('[data-cadd]').forEach(b=>b.onclick=()=>{const v=list[+b.dataset.cadd],asDrive=!!b.dataset.asdrive;
+    if(v.status=='ignored'&&!confirm(`Catalog “${v.name}”?\n\nIt’s taken off “Never scan these drives” on all your Macs, and DriveDex catalogs it now and whenever it’s connected.`))return;
+    if(asDrive&&!confirm(`Add “${v.name}” to your drives?\n\nDriveDex catalogs it and shows it in the drive list like any other drive, and keeps doing so whenever you connect it. Good for cards you use as storage or backup.`))return;
+    api('catalogVolume',{path:v.path,asDrive}).then(()=>{toast(`Cataloguing “${v.name}”…`);setTimeout(()=>{loadDrives();refreshConnected()},900)}).catch(e=>toast(e.message))});
+  document.querySelectorAll('[data-cshoot]').forEach(b=>b.onclick=()=>{const v=list[+b.dataset.cshoot];
+    api('approveCard',{key:v.key,name:v.name}).then(()=>api('catalogVolume',{path:v.path})).then(()=>{toast(`Added to “${activeShoot().name}”. Reading the card…`);setTimeout(()=>{loadDrives();refreshConnected()},900)}).catch(e=>toast(e.message))});
+  const connect=args=>api('connectShare',args).then(()=>{toast('Connecting… macOS may ask for the password.');setTimeout(refreshConnected,4000);setTimeout(()=>{loadDrives();refreshConnected()},10000)}).catch(e=>toast(e.message));
+  document.querySelectorAll('[data-cnas]').forEach(b=>b.onclick=()=>connect({id:+b.dataset.cnas}));
+  $('#connbtn').onclick=()=>{const u=$('#connurl').value.trim();if(u)connect({url:u})};
+  $('#connurl').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('#connbtn').click()}};
+  $('#connrescan').onclick=()=>api('scanConnected').then(()=>{toast('Rescanning connected drives, one after another…');setTimeout(()=>{loadDrives();refreshConnected()},1200)});
+}
 async function openCleanup(drive){
   const tok=++cleanTok;drive=drive||null;
   enterPage({mode:'cleanup',drive});
@@ -631,6 +679,7 @@ function navSnap(){const s=state;
   if(s.mode=='shoots')return{mode:'shoots'};
   if(s.mode=='shoot')return{mode:'shoot',uuid:s.uuid};
   if(s.mode=='cleanup')return{mode:'cleanup',drive:s.drive};
+  if(s.mode=='connected')return{mode:'connected'};
   return null}
 const navKey=x=>x?JSON.stringify([x.mode,x.drive,x.path,x.tab,x.max,x.set,x.uuid]):'';
 function noteNav(){
@@ -651,6 +700,7 @@ function goNav(dir){
   else if(s.mode=='shoots')openShoots();
   else if(s.mode=='shoot')openShoot(s.uuid);
   else if(s.mode=='cleanup')openCleanup(s.drive);
+  else if(s.mode=='connected')openConnected();
   else{$('#q').value='';$('#qx').style.display='none';state={mode:'home'};renderHome();loadDrives()}
   drawNavBtns()}
 let viewMode=(()=>{try{const v=localStorage.getItem('dd_view');return ['icons','list','columns'].includes(v)?v:'columns'}catch(e){return'columns'}})();
@@ -1202,6 +1252,7 @@ $('#scope').onchange=()=>{searchHint();doSearch()};
   g.addEventListener('dblclick',()=>{document.documentElement.style.removeProperty('--navw');try{localStorage.removeItem('dd_navw')}catch(e){}});
 })();
 $('#compact').onclick=()=>{compact=!compact;savePrefs();loadDrives()};
+$('#addvol').onclick=()=>openConnected();
 $('#scanall').onclick=()=>api('scanConnected').then(()=>{toast('Rescanning connected drives, one after another…');setTimeout(loadDrives,1200)});
 document.addEventListener('keydown',e=>{if((e.metaKey&&e.key=='f')||(e.key=='/'&&document.activeElement.tagName!='INPUT'&&document.activeElement.tagName!='TEXTAREA')){e.preventDefault();$('#q').focus()}});
 let settingsReturn=null;
