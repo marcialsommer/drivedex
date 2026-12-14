@@ -39,14 +39,19 @@ extension Scanner {
 
     /// Import anything new from the sync folder. With `exportAll`, first publish every local drive.
     func syncNow(exportAll: Bool = false) {
-        queue.async {
+        if !exportAll {
+            syncLock.lock(); let waiting = syncPending; syncPending = true; syncLock.unlock()
+            if waiting { return }
+        }
+        syncQueue.async {
+            if !exportAll { self.syncLock.lock(); self.syncPending = false; self.syncLock.unlock() }
             guard let dir = SyncFolder.url else { return }
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 if exportAll {
-                    let ids = self.db.rows("SELECT id FROM drives").compactMap { $0["id"] as? Int }
+                    let ids = self.syncDB.rows("SELECT id FROM drives").compactMap { $0["id"] as? Int }
                     for id in ids { self.writeEntries(id, dir); self.writeMeta(id, dir) }
-                    let mains = self.db.rows("SELECT DISTINCT main_id FROM backups").compactMap { $0["main_id"] as? Int }
+                    let mains = self.syncDB.rows("SELECT DISTINCT main_id FROM backups").compactMap { $0["main_id"] as? Int }
                     for id in mains { self.writeHistory(id, dir) }
                     self.writePrefs(dir)
                     self.writeShoots(dir)
@@ -62,14 +67,16 @@ extension Scanner {
 
     /// Publish these drives' catalogs + info (after a scan).
     func exportToSync(_ ids: [Int]) {
-        guard let dir = SyncFolder.url else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for id in ids { writeEntries(id, dir); writeMeta(id, dir) }
+        syncQueue.async {
+            guard let dir = SyncFolder.url else { return }
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            for id in ids { self.writeEntries(id, dir); self.writeMeta(id, dir) }
+        }
     }
 
     /// Publish only names/notes/roles (after an edit). Safe to call from any thread.
     func exportMeta(_ ids: [Int]) {
-        queue.async {
+        syncQueue.async {
             guard let dir = SyncFolder.url else { return }
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             for id in ids { self.writeMeta(id, dir) }
@@ -77,7 +84,7 @@ extension Scanner {
     }
 
     func exportTombstone(key: String) {
-        queue.async {
+        syncQueue.async {
             guard let dir = SyncFolder.url else { return }
             let m: [String: Any] = ["key": key, "forgotten": true, "updated": Date().timeIntervalSince1970, "format": 1]
             let f = dir.appendingPathComponent(SyncFolder.fileID(key) + ".meta.json")
@@ -88,20 +95,22 @@ extension Scanner {
 
     /// Recompute a main drive's backup coverage and share any new history entries. Runs on `queue`.
     func recompute(_ id: Int) {
-        if db.recomputeCoverage(id), let dir = SyncFolder.url { writeHistory(id, dir) }
+        if db.recomputeCoverage(id) {
+            syncQueue.async { if let dir = SyncFolder.url { self.writeHistory(id, dir) } }
+        }
     }
 
     /// Share the "never scan these drives" list (last change wins). Safe from any thread.
     func exportPrefs() {
         Settings.d.set(Date().timeIntervalSince1970, forKey: "prefsUpdated")
-        queue.async {
+        syncQueue.async {
             guard let dir = SyncFolder.url else { return }
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.writePrefs(dir)
         }
     }
 
-    // MARK: - internals (run on `queue`)
+    // MARK: - internals (run on `syncQueue`, with `syncDB`)
 
     private func writePrefs(_ dir: URL) {
         let f = dir.appendingPathComponent("prefs.json")
@@ -117,14 +126,14 @@ extension Scanner {
     }
 
     private func writeHistory(_ mainID: Int, _ dir: URL) {
-        guard let key = db.driveKey(mainID) else { return }
+        guard let key = syncDB.driveKey(mainID) else { return }
         let f = dir.appendingPathComponent(SyncFolder.fileID(key) + ".history.json")
         // Merge with what other Macs wrote so nobody's entries get lost.
         if let data = try? Data(contentsOf: f), let h = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let entries = h["entries"] as? [[String: Any]] {
-            _ = db.mergeHistory(mainKey: key, entries)
+            _ = syncDB.mergeHistory(mainKey: key, entries)
         }
-        let out: [String: Any] = ["main": key, "entries": db.historyForSync(mainID), "format": 1]
+        let out: [String: Any] = ["main": key, "entries": syncDB.historyForSync(mainID), "format": 1]
         if let data = try? JSONSerialization.data(withJSONObject: out) {
             try? data.write(to: f, options: .atomic)
             rememberStamp(f)
@@ -147,12 +156,12 @@ extension Scanner {
     }
 
     private func writeEntries(_ id: Int, _ dir: URL) {
-        guard let key = db.row("SELECT key FROM drives WHERE id=?", [id])?["key"] as? String else { return }
+        guard let key = syncDB.row("SELECT key FROM drives WHERE id=?", [id])?["key"] as? String else { return }
         let fm = FileManager.default
         let final = dir.appendingPathComponent(SyncFolder.fileID(key) + ".entries.db")
         let tmp = fm.temporaryDirectory.appendingPathComponent("drivedex-export-\(UUID().uuidString).db")
         defer { try? fm.removeItem(at: tmp) }
-        guard db.exportDrive(id, to: tmp.path, machine: SyncFolder.machine) else { return }
+        guard syncDB.exportDrive(id, to: tmp.path, machine: SyncFolder.machine) else { return }
         let staging = dir.appendingPathComponent(".\(SyncFolder.fileID(key)).uploading")
         try? fm.removeItem(at: staging)
         do {
@@ -170,7 +179,7 @@ extension Scanner {
     }
 
     private func writeMeta(_ id: Int, _ dir: URL) {
-        guard let m = db.metaDict(id), let key = m["key"] as? String else { return }
+        guard let m = syncDB.metaDict(id), let key = m["key"] as? String else { return }
         let f = dir.appendingPathComponent(SyncFolder.fileID(key) + ".meta.json")
         // Never overwrite newer info written by another Mac.
         if let data = try? Data(contentsOf: f),
@@ -200,9 +209,9 @@ extension Scanner {
             let local = fm.temporaryDirectory.appendingPathComponent("drivedex-import-\(UUID().uuidString).db")
             defer { try? fm.removeItem(at: local) }
             guard (try? fm.copyItem(at: f, to: local)) != nil else { continue }
-            if let id = db.importDrive(from: local.path) {
-                affected += db.mainsBackedUpBy(id)
-                if db.row("SELECT role FROM drives WHERE id=?", [id])?["role"] as? String == "main" { affected.append(id) }
+            if let id = syncDB.importDrive(from: local.path) {
+                affected += syncDB.mainsBackedUpBy(id)
+                if syncDB.row("SELECT role FROM drives WHERE id=?", [id])?["role"] as? String == "main" { affected.append(id) }
             }
             s[f.lastPathComponent] = mod
         }
@@ -212,7 +221,7 @@ extension Scanner {
             if s[f.lastPathComponent] == mod { continue }
             guard let data = try? Data(contentsOf: f),
                   let m = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            switch db.applyMeta(m) {
+            switch syncDB.applyMeta(m) {
             case .unknownDrive: continue          // its catalog hasn't arrived yet; try again next time
             case .unchanged: break
             case .applied(let ids): affected += ids
@@ -225,8 +234,8 @@ extension Scanner {
             guard let data = try? Data(contentsOf: f),
                   let h = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let key = h["main"] as? String, let entries = h["entries"] as? [[String: Any]] else { continue }
-            if db.row("SELECT id FROM drives WHERE key=?", [key]) == nil { continue }   // drive not here yet
-            _ = db.mergeHistory(mainKey: key, entries)
+            if syncDB.row("SELECT id FROM drives WHERE key=?", [key]) == nil { continue }   // drive not here yet
+            _ = syncDB.mergeHistory(mainKey: key, entries)
             s[f.lastPathComponent] = mod
         }
 
@@ -238,7 +247,7 @@ extension Scanner {
                 if let ck = p["cleanupKept"] as? [String] { Settings.d.set(ck, forKey: "cleanupKept") }
                 if let strict = p["strictCheck"] as? Bool, strict != Settings.strictCheck {
                     Settings.d.set(strict, forKey: "strictCheck")
-                    affected += db.rows("SELECT DISTINCT main_id FROM backups").compactMap { $0["main_id"] as? Int }
+                    affected += syncDB.rows("SELECT DISTINCT main_id FROM backups").compactMap { $0["main_id"] as? Int }
                 }
                 Settings.d.set(updated, forKey: "prefsUpdated")
             }
@@ -246,6 +255,6 @@ extension Scanner {
         }
         stamps = s
         importShoots(dir)
-        for id in Set(affected) { recompute(id) }
+        for id in Set(affected) where syncDB.recomputeCoverage(id) { writeHistory(id, dir) }
     }
 }

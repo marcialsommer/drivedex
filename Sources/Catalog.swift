@@ -140,7 +140,7 @@ final class DB {
                 """)
         }
         // v2.1.7: a log of every scan, for every drive
-        exec("BEGIN IMMEDIATE")   // three connections open at launch; only one may create + fill the log
+        exec("BEGIN IMMEDIATE")   // several connections open at launch; only one may create + fill the log
         let hadLog = row("SELECT name FROM sqlite_master WHERE type='table' AND name='scan_log'") != nil
         exec("""
             CREATE TABLE IF NOT EXISTS scan_log(

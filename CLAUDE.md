@@ -36,7 +36,7 @@ and office. Explain things in plain language, not developer terms.
 | `Sources/main.swift` | AppDelegate: window (WKWebView), menus (Settings ⌘, · Find ⌘F · Help ⌘?), menu-bar status icon + health menu, page `confirm()` dialogs, notifications |
 | `Sources/Scanner.swift` | Volume detection (DiskArbitration, IOKit SSD/HDD), mount/unmount observers, scanning (one at a time on a serial queue; `queueState()`), new-drive approval, reminders |
 | `Sources/Catalog.swift` | SQLite wrapper + schema/migrations (`addColumn`), search, backup coverage (`recomputeCoverage`, sets, folder locations, exclusions, strict mode, history), space info, health, sync import/export |
-| `Sources/Sync.swift` | Sharing via a folder (iCloud Drive default): per drive `<id>.entries.db`, `<id>.meta.json`, `<id>.history.json`, plus `prefs.json` |
+| `Sources/Sync.swift` | Sharing via a folder (iCloud Drive default): per drive `<id>.entries.db`, `<id>.meta.json`, `<id>.history.json`, plus `prefs.json`. Runs on its own `syncQueue` with its own `syncDB` connection (v2.20.1: on the scan queue, a long NAS scan held sync up for hours, so order changes and new drives didn't reach the other Mac) |
 | `Sources/Updater.swift` | In-app updates from the GitHub `latest` release (download zip, swap app, relaunch) |
 | `Sources/Bridge.swift` | Actions the web UI calls (`window.webkit.messageHandlers.api.postMessage({action,args})`) |
 | `Resources/index.html` | The entire UI (vanilla JS/CSS) |

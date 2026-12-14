@@ -440,7 +440,7 @@ enum Shoots {
 extension Scanner {
     /// Writes all shoots to `shoots.json` in the sync folder (merging what other Macs wrote first).
     func exportShoots() {
-        queue.async {
+        syncQueue.async {
             guard let dir = SyncFolder.url else { return }
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.writeShoots(dir)
@@ -450,9 +450,9 @@ extension Scanner {
     func writeShoots(_ dir: URL) {
         let f = dir.appendingPathComponent("shoots.json")
         if let data = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            Shoots.merge(db, o)
+            Shoots.merge(syncDB, o)
         }
-        if let data = try? JSONSerialization.data(withJSONObject: Shoots.exportJSON(db), options: [.prettyPrinted]) {
+        if let data = try? JSONSerialization.data(withJSONObject: Shoots.exportJSON(syncDB), options: [.prettyPrinted]) {
             try? data.write(to: f, options: .atomic)
         }
     }
@@ -460,6 +460,6 @@ extension Scanner {
     func importShoots(_ dir: URL) {
         let f = dir.appendingPathComponent("shoots.json")
         guard let data = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-        Shoots.merge(db, o)
+        Shoots.merge(syncDB, o)
     }
 }

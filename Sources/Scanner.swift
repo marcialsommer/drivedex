@@ -72,6 +72,11 @@ final class Scanner {
 
     let queue = DispatchQueue(label: "drivedex.scan", qos: .utility)
     lazy var db = DB()                   // only touched on `queue`
+    /// Sharing between Macs runs on its own lane so a long scan (a NAS can take hours) never holds it up.
+    let syncQueue = DispatchQueue(label: "drivedex.sync", qos: .utility)
+    lazy var syncDB = DB()               // only touched on `syncQueue`
+    let syncLock = NSLock()
+    var syncPending = false              // a timer sync is already waiting on `syncQueue`
     var syncTimer: Timer?
     private let lock = NSLock()
     private var pending = Set<String>()
