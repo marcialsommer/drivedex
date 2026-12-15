@@ -132,6 +132,13 @@ Key facts:
   catalogued / scanning / queued / ignored / diskimage / card / waiting / new. `catalogVolume` {path, asDrive} takes it off
   ignoreVolumes (synced), optionally marks a card as a drive, dismisses the pending notice and scans approved. `connectShare`
   {id | url} opens an smb/afp/nfs/cifs URL with NSWorkspace (macOS mounts it, asks for the password); drives' `source` holds the share URL.
+- Drive-list folders (v2.21; owner: group drives by project / area of life): `Settings.driveFolders` [{id,name}] in order
+  (synced in prefs.json; bridge `driveFolders`/`setDriveFolders`, which also clears drives of deleted folders) + `drives.folder`
+  (synced in meta; bridge `setDriveFolder` {ids, folder}). A family moves with its main drive: `famHead(d)`/`folderOf(d)` in
+  index.html put a backup in its main's folder. Sidebar: `#newfold` button, folder headings `[data-dfh]` (click = close, per
+  Mac in `dd_ffolded`; red dot when closed and a main inside isn't fully backed up; drag headings to reorder), drop targets
+  `[data-dropfo]`, right-click "Move to folder…" (`moveMenu`). Overview groups rows (`homeRows`) unless sorted by a column.
+  `prompt()` works via `runJavaScriptTextInputPanel` in main.swift.
 - Renames (v2.14): drives are keyed by volume UUID, so a Finder rename keeps everything. `didRenameVolumeNotification`
   → forced rescan; `upsertDrive` sets `renamed_from` when the volume name changes and a DriveDex `label` differs → notice
   "Use new name / Keep" (bridge `resolveRename`). Renaming in DriveDex on a connected drive offers bridge `renameVolume`

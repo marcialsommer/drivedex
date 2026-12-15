@@ -41,6 +41,10 @@ enum Settings {
     static var doneAttention: [String] { d.stringArray(forKey: "doneAttention") ?? [] }
     /// Clean-up suggestions the user chose to keep (drive key | kind | path). Synced.
     static var cleanupKept: [String] { d.stringArray(forKey: "cleanupKept") ?? [] }
+    /// The user's own folders in the drive list, in order: [{id, name}]. Synced.
+    static var driveFolders: [[String: String]] {
+        (d.array(forKey: "driveFolders") ?? []).compactMap { $0 as? [String: String] }
+    }
     /// Drives the user said are not memory cards (although they look like one).
     static var notCardKeys: [String] { d.stringArray(forKey: "notCardKeys") ?? [] }
 }
@@ -119,6 +123,7 @@ final class DB {
         addColumn("backup_history", "grp", "TEXT")
         addColumn("backup_history", "label", "TEXT")
         addColumn("drives", "sort_order", "INTEGER")   // v1.9: user-defined order in the drive list
+        addColumn("drives", "folder", "TEXT DEFAULT ''")   // v2.21: the user's folder in the drive list (Settings.driveFolders id)
         // v1.9: normalized names for matching backups (filled properly on the next scan)
         if addColumn("entries", "nkey", "TEXT") { exec("UPDATE entries SET nkey = name WHERE nkey IS NULL") }
         exec("CREATE INDEX IF NOT EXISTS entries_nkey_size ON entries(nkey, size)")
@@ -833,7 +838,7 @@ final class DB {
 
     /// Editable, user-facing info about a drive, shared between Macs.
     func metaDict(_ id: Int) -> [String: Any]? {
-        guard let d = row("SELECT key, name, label, notes, role, meta_updated, remind_days, media_user, sort_order, is_card, scan_schedule, remind_scan_days, speed_json FROM drives WHERE id=?", [id]),
+        guard let d = row("SELECT key, name, label, notes, role, meta_updated, remind_days, media_user, sort_order, is_card, scan_schedule, remind_scan_days, speed_json, folder FROM drives WHERE id=?", [id]),
               let key = d["key"] as? String else { return nil }
         let mains = rows("SELECT d.key AS key FROM backups b JOIN drives d ON d.id=b.main_id WHERE b.backup_id=? AND COALESCE(b.backup_path,'')=''", [id])
             .compactMap { $0["key"] as? String }
@@ -858,7 +863,7 @@ final class DB {
                 }, uniquingKeysWith: { a, _ in a }),
             "remind_days": d["remind_days"] as? Int ?? 0, "media_user": d["media_user"] as? String ?? "", "sort_order": d["sort_order"] ?? NSNull(), "is_card": d["is_card"] as? Int ?? 0,
             "scan_schedule": d["scan_schedule"] as? String ?? "", "remind_scan_days": d["remind_scan_days"] as? Int ?? 0,
-            "speed_json": d["speed_json"] as? String ?? "",
+            "speed_json": d["speed_json"] as? String ?? "", "folder": d["folder"] as? String ?? "",
             "updated": d["meta_updated"] as? Double ?? 0, "format": 1,
         ]
     }
@@ -981,6 +986,7 @@ final class DB {
         if let rd = m["remind_days"] as? Int { run("UPDATE drives SET remind_days=? WHERE id=?", [rd, id]) }
         if let mu = m["media_user"] as? String { run("UPDATE drives SET media_user=? WHERE id=?", [mu, id]) }
         if let so = m["sort_order"] as? Int { run("UPDATE drives SET sort_order=? WHERE id=?", [so, id]) }
+        if let fo = m["folder"] as? String { run("UPDATE drives SET folder=? WHERE id=?", [fo, id]) }
         if let ic = m["is_card"] as? Int { run("UPDATE drives SET is_card=? WHERE id=?", [ic, id]) }
         if let ss = m["scan_schedule"] as? String { run("UPDATE drives SET scan_schedule=? WHERE id=?", [ss, id]) }
         if let rs = m["remind_scan_days"] as? Int { run("UPDATE drives SET remind_scan_days=? WHERE id=?", [rs, id]) }

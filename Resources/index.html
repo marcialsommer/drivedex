@@ -178,7 +178,14 @@ th[data-hk]{cursor:pointer}
 .misslist{font-size:12.5px;max-height:260px;overflow:auto;margin-top:6px}.misslist div{padding:2px 0}
 .ej{border:0;background:transparent;color:var(--mute);padding:0 3px;margin:0 -4px 0 -6px;font-size:13px;line-height:18px;border-radius:5px;flex:none}
 .ej:hover{color:var(--ink);background:var(--bg)}
-#addvol{padding:6px 9px;font-weight:600}.connrow{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px}.connrow+.connrow{margin-top:4px}.connnew{background:var(--accbg)}.connn{flex:1;min-width:0}.connsrc{font-size:12px;overflow-wrap:anywhere}.connst{font-size:12.5px;margin-top:2px}.connb{white-space:nowrap;flex-shrink:0}
+#addvol{padding:6px 9px;font-weight:600}#newfold{padding:5px 8px;display:inline-flex;align-items:center}
+.dfold{margin:2px 0 8px}.dfh{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;user-select:none}
+.dfh:hover{background:var(--panel)}.dfh .fchev{width:10px;color:var(--mute);font-size:11px}.dfh svg{color:var(--acc);flex-shrink:0}
+.dfh .kn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dfh .fcount{margin-left:auto;color:var(--mute);font-weight:400;font-size:12px}
+.dfh .fwarn{color:#d33;font-size:10px}.dfold.shut .dfbody{display:none}.dfbody{margin-left:12px;padding-left:6px;border-left:2px solid var(--line)}
+.dfempty{padding:8px 10px;color:var(--mute);font-size:12px;border:1px dashed var(--line);border-radius:8px;margin:4px 2px}
+.dropin{outline:2px solid var(--acc);outline-offset:-2px;background:var(--accbg)!important}
+tr.fgrow td{background:var(--bg);font-weight:600;padding-top:12px;cursor:pointer}tr.fgrow svg{color:var(--acc);vertical-align:-2px;margin-right:6px}.connrow{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px}.connrow+.connrow{margin-top:4px}.connnew{background:var(--accbg)}.connn{flex:1;min-width:0}.connsrc{font-size:12px;overflow-wrap:anywhere}.connst{font-size:12.5px;margin-top:2px}.connb{white-space:nowrap;flex-shrink:0}
 #compact{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px}#compact.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
 .barrow{display:flex;align-items:center;gap:8px;margin:5px 0 0 16px}.barrow .bar{flex:1;margin:0}
 .barrow.kbar{margin:4px 0 2px 16px;height:auto}.barrow.kbar .bar{height:3px}
@@ -218,7 +225,7 @@ button:disabled{opacity:.45;cursor:not-allowed;border-color:var(--line)}button.d
 <button id="gear" title="Settings">⚙︎ Settings</button>
 </header>
 <div id="activity" class="activity" style="display:none"></div>
-<main><nav><div class="sidetabs"><button class="stab" data-side="drives">Drives</button><button class="stab" data-side="shoots">Shoots</button></div><div class="hd" id="drvhd"><span id="hdtitle"></span><span style="flex:1"></span><button id="compact" title="Compact list"></button><button id="addvol" title="Connected drives: add a drive or NAS that isn’t listed, or connect to your NAS">＋</button><button id="scanall" title="Rescan every connected drive now">↻ Rescan</button></div><div id="navfixed"></div><div id="drives"></div></nav><div id="navgrip" title="Drag to resize · double-click to reset"></div>
+<main><nav><div class="sidetabs"><button class="stab" data-side="drives">Drives</button><button class="stab" data-side="shoots">Shoots</button></div><div class="hd" id="drvhd"><span id="hdtitle"></span><span style="flex:1"></span><button id="compact" title="Compact list"></button><button id="newfold" title="New folder: group drives by project or area of life" aria-label="New folder"><svg width="17" height="14" viewBox="0 0 17 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3.2c0-.8.6-1.4 1.4-1.4h3l1.4 1.6h5.9c.8 0 1.4.6 1.4 1.4v6.5c0 .8-.6 1.4-1.4 1.4H2.9c-.8 0-1.4-.6-1.4-1.4z"/><path d="M10.6 6v4M8.6 8h4" stroke-linecap="round"/></svg></button><button id="addvol" title="Connected drives: add a drive or NAS that isn’t listed, or connect to your NAS">＋</button><button id="scanall" title="Rescan every connected drive now">↻ Rescan</button></div><div id="navfixed"></div><div id="drives"></div></nav><div id="navgrip" title="Drag to resize · double-click to reset"></div>
 <section id="view"></section></main><div id="toast"></div><div id="ctx"></div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -301,7 +308,39 @@ function stopScan(id){
 }
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 let compact=ls('dd_compact',false),folded=new Set(ls('dd_folded',[]));
-function savePrefs(){try{localStorage.setItem('dd_compact',JSON.stringify(compact));localStorage.setItem('dd_folded',JSON.stringify([...folded]))}catch(e){}}
+// The user's own folders in the drive list (synced): [{id,name}]. Which ones are closed is remembered per Mac.
+let dfolders=[],ffolded=new Set(ls('dd_ffolded',[]));
+function savePrefs(){try{localStorage.setItem('dd_compact',JSON.stringify(compact));localStorage.setItem('dd_folded',JSON.stringify([...folded]));localStorage.setItem('dd_ffolded',JSON.stringify([...ffolded]))}catch(e){}}
+const FOLDER_SVG='<svg width="15" height="12" viewBox="0 0 15 12" fill="currentColor" aria-hidden="true"><path d="M0 1.6C0 .7.7 0 1.6 0h3.3l1.5 1.7h6.9c.9 0 1.6.7 1.6 1.6v7.1c0 .9-.7 1.6-1.6 1.6H1.6C.7 12 0 11.3 0 10.4z"/></svg>';
+const fid=d=>d&&d.folder&&dfolders.some(f=>f.id==d.folder)?d.folder:'';
+// The main drive a backup is listed under in the sidebar (its family), if any.
+function famHead(d){if(!d||d.role=='main')return null;
+  return drives.find(m=>m.role=='main'&&(m.backup_status||[]).some(b=>(b.members&&b.members.length?b.members:[{id:b.id,path:b.path}]).some(x=>x.id==d.id&&!x.path)))||null}
+// Folder a drive shows in: its own, or (for a backup listed under its main drive) the main drive's.
+const folderOf=d=>{const h=famHead(d);return h?fid(h):fid(d)};
+async function saveFolders(list){dfolders=list;await api('setDriveFolders',{folders:list});return loadDrives()}
+async function newFolder(moveIds){
+  const name=(prompt('New folder\n\nFor example a project or an area of life. Drag drives (with their backups) into it.','')||'').trim();if(!name)return;
+  const f={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name};
+  ffolded.delete(f.id);await saveFolders([...dfolders,f]);
+  if(moveIds&&moveIds.length)await moveToFolder(moveIds,f.id);else toast(`Folder “${name}” created. Drag drives into it, or right-click a drive → Move to folder.`)}
+function moveToFolder(ids,folder){const f=dfolders.find(x=>x.id==folder);
+  return api('setDriveFolder',{ids,folder}).then(()=>{if(f)ffolded.delete(f.id),savePrefs();toast(f?`Moved to “${f.name}”`:'Moved out of the folder');return loadDrives()}).catch(e=>toast(e.message))}
+function renameFolder(id){const f=dfolders.find(x=>x.id==id);if(!f)return;
+  const name=(prompt('Rename folder',f.name)||'').trim();if(!name||name==f.name)return;
+  saveFolders(dfolders.map(x=>x.id==id?{...x,name}:x))}
+function deleteFolder(id){const f=dfolders.find(x=>x.id==id);if(!f)return;
+  const n=drives.filter(d=>fid(d)==id).length;
+  if(n&&!confirm(`Delete the folder “${f.name}”?\n\nThe ${n} drive${n==1?'':'s'} in it stay${n==1?'s':''} in DriveDex and move back to the main list. Nothing on any drive is touched.`))return;
+  saveFolders(dfolders.filter(x=>x.id!=id)).then(()=>toast(`Folder “${f.name}” deleted`))}
+function moveMenu(e,d){
+  const head=famHead(d)||d,ids=[head.id],cur=fid(head);
+  const what=head.role=='main'&&(head.backup_status||[]).length?`“${head.display}” and its backups`:`“${head.display}”`;
+  showCtx(e,[{label:`Move ${what} to…`,fn:()=>{},cls:'dis'},'-',
+    ...dfolders.map(f=>({label:(cur==f.id?'✓ ':'\u2003')+f.name,fn:()=>cur==f.id?null:moveToFolder(ids,f.id)})),
+    ...(dfolders.length?['-']:[]),{label:'\u2003New folder…',fn:()=>{newFolder(ids)}},
+    ...(cur?[{label:'\u2003Not in a folder',fn:()=>moveToFolder(ids,'')}]:[])]);
+  return 'keep'}
 async function installUpdate(){
   const b=$('#doupdate')||$('#s_update');if(b){b.disabled=true;b.textContent='Installing…'}
   toast('Downloading the update…');
@@ -314,7 +353,26 @@ async function checkUpdates(show){
 }
 function wireReorder(){
   const items=[...document.querySelectorAll('#drives [data-sec]')];
-  const clear=()=>items.forEach(x=>x.classList.remove('dropb','dropa','dragsrc'));
+  const targets=[...document.querySelectorAll('#drives [data-dropfo]')];
+  const clear=()=>{items.forEach(x=>x.classList.remove('dropb','dropa','dragsrc'));targets.forEach(x=>x.classList.remove('dropin','dropb','dropa'))};
+  // Folder headings: drop a drive on one to move it in; drag a heading onto another to reorder folders.
+  targets.forEach(el=>{
+    if(el.dataset.dfh){
+      el.addEventListener('dragstart',e=>{dragging={sec:'folder',fid:el.dataset.dfh};el.classList.add('dragsrc');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',el.dataset.dfh)}catch(_){}});
+      el.addEventListener('dragend',()=>{dragging=null;clear()});
+    }
+    el.addEventListener('dragover',e=>{if(!dragging)return;
+      if(dragging.sec=='folder'){if(!el.dataset.dfh||el.dataset.dfh==dragging.fid)return;e.preventDefault();
+        const r=el.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;targets.forEach(x=>x.classList.remove('dropb','dropa'));el.classList.add(after?'dropa':'dropb');return}
+      e.preventDefault();e.dataTransfer.dropEffect='move';targets.forEach(x=>x.classList.remove('dropin'));el.classList.add('dropin')});
+    el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget))el.classList.remove('dropin')});
+    el.addEventListener('drop',e=>{if(!dragging)return;e.preventDefault();e.stopPropagation();
+      if(dragging.sec=='folder'){if(!el.dataset.dfh||el.dataset.dfh==dragging.fid)return clear();
+        const after=el.classList.contains('dropa'),moved=dfolders.find(f=>f.id==dragging.fid),list=dfolders.filter(f=>f.id!=dragging.fid);
+        let at=list.findIndex(f=>f.id==el.dataset.dfh);if(after)at++;list.splice(at,0,moved);dragging=null;clear();saveFolders(list);return}
+      const id=dragging.id,to=el.dataset.dropfo||'';dragging=null;clear();
+      const d=drives.find(x=>x.id==id);if(fid(d)==to)return;moveToFolder([id],to)});
+  });
   items.forEach(el=>{
     el.addEventListener('dragstart',e=>{dragging={sec:el.dataset.sec,id:+el.dataset.oid};el.classList.add('dragsrc');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',el.dataset.oid)}catch(_){}});
     el.addEventListener('dragend',()=>{dragging=null;clear()});
@@ -322,13 +380,16 @@ function wireReorder(){
       const r=el.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;items.forEach(x=>x.classList.remove('dropb','dropa'));el.classList.add(after?'dropa':'dropb')});
     el.addEventListener('drop',e=>{if(!dragging||dragging.sec!=el.dataset.sec)return;e.preventDefault();
       const after=el.classList.contains('dropa'),sec=el.dataset.sec;
+      // Dropped next to a drive in another folder: it moves into that folder too.
+      const toF=el.dataset.fo||'',dragged=drives.find(x=>x.id==dragging.id);
+      const mv=+el.dataset.oid!=dragging.id&&fid(dragged)!=toF?api('setDriveFolder',{ids:[dragging.id],folder:toF}).catch(()=>{}):Promise.resolve();
       const ids=items.filter(x=>x.dataset.sec==sec).map(x=>+x.dataset.oid).filter(id=>id!=dragging.id);
       let at=ids.indexOf(+el.dataset.oid);if(+el.dataset.oid==dragging.id)return clear();if(after)at++;ids.splice(at,0,dragging.id);
       // keep the two sections in separate ranges: families first, then other drives
       const famIds=sec=='fam'?ids:items.filter(x=>x.dataset.sec=='fam').map(x=>+x.dataset.oid);
       const restIds=sec=='rest'?ids:items.filter(x=>x.dataset.sec=='rest').map(x=>+x.dataset.oid);
       dragging=null;clear();
-      api('setOrder',{ids:[...famIds,...restIds]}).then(loadDrives).catch(err=>toast(err.message))});
+      mv.then(()=>api('setOrder',{ids:[...famIds,...restIds]})).then(loadDrives).catch(err=>toast(err.message))});
   });
 }
 // Eject button for connected external drives and network shares
@@ -343,7 +404,8 @@ const ICON_COMPACT='<svg width="16" height="14" viewBox="0 0 16 14" fill="curren
 function drawDensity(){const b=$('#compact');if(!b)return;b.innerHTML=compact?ICON_COMPACT:ICON_FULL;
   b.title=compact?'Compact list. Click to show details':'Showing details. Click for a compact list';b.setAttribute('aria-label',b.title);b.classList.toggle('on',compact)}
 async function loadDrives(){
-  const [dl,pl,up,sh,da]=await Promise.all([api('drives'),api('pending').catch(()=>[]),api('updateStatus').catch(()=>null),api('shoots').catch(()=>null),api('doneAttention').catch(()=>null)]);
+  const [dl,pl,up,sh,da,df]=await Promise.all([api('drives'),api('pending').catch(()=>[]),api('updateStatus').catch(()=>null),api('shoots').catch(()=>null),api('doneAttention').catch(()=>null),api('driveFolders').catch(()=>null)]);
+  if(Array.isArray(df))dfolders=df;
   if(Array.isArray(da))doneAtt=da;
   if(sh&&sh.shoots)shootsData=sh;
   updateInfo=up;
@@ -366,7 +428,7 @@ async function loadDrives(){
 ${barHTML(d)}${st?`<div class="s">${st}</div>`:''}${covShort(d)&&d.role!='backup'&&!/okc/.test(covShort(d))?`<div class="s">${covShort(d)}</div>`:''}</div>`};
   // Families: each main drive with its backups underneath; everything else below.
   const mains=drives.filter(d=>d.role=='main'),inFamily=new Set();
-  const fams=mains.map(m=>{inFamily.add(m.id);
+  const famItems=mains.map(m=>{inFamily.add(m.id);
     const kids=(m.backup_status||[]).map(b=>{const mem=b.members&&b.members.length?b.members:[{id:b.id,path:b.path}];
       const status=b.n==null?'<span class="mute">checking…</span>':`<span style="color:${bkColor(b)}">${!b.n||b.have>=b.n?'✓ ':''}${bkPct(b)}%</span>`;
       const isSet=mem.length>1;
@@ -380,7 +442,8 @@ ${barHTML(d)}${st?`<div class="s">${st}</div>`:''}${covShort(d)&&d.role!='backup
       // A backup split over several drives: one heading with the combined percentage, the drives indented below.
       return isSet?`<div class="setgrp"><div class="sethead" data-sethead="${m.id}" title="Open ${esc(m.display)}'s backup details"><span>Backup set · ${mem.length} drives${b.source?` · only ${esc(b.source.split('/').pop())}`:''}</span><span class="ticks">${status}</span></div>${rows}</div>`:rows}).join('');
     const nk=(m.backup_status||[]).length;
-    return `<div class="fam ${folded.has(m.id)?'folded':''}" draggable="true" data-sec="fam" data-oid="${m.id}" title="Drag to reorder">${full(m)}${nk?`<button class="fold" data-fold="${m.id}" title="${folded.has(m.id)?'Show '+nk+' backup'+(nk==1?'':'s'):'Hide backups'}">${folded.has(m.id)?'▸':'▾'}</button>`:''}${kids?`<div class="kids">${kids}</div>`:'<div class="kidnone">No backup assigned yet</div>'}</div>`}).join('');
+    return {m,f:fid(m),h:`<div class="fam ${folded.has(m.id)?'folded':''}" draggable="true" data-sec="fam" data-oid="${m.id}" data-fo="${esc(fid(m))}" title="Drag to reorder, or onto a folder">${full(m)}${nk?`<button class="fold" data-fold="${m.id}" title="${folded.has(m.id)?'Show '+nk+' backup'+(nk==1?'':'s'):'Hide backups'}">${folded.has(m.id)?'▸':'▾'}</button>`:''}${kids?`<div class="kids">${kids}</div>`:'<div class="kidnone">No backup assigned yet</div>'}</div>`}});
+  const fams=famItems.filter(x=>!x.f).map(x=>x.h).join('');
   const rest=drives.filter(d=>!inFamily.has(d.id)&&!d.card&&d.is_card!=1);
   const nAtt=attentionItems().filter(x=>x.lvl>0&&!x.done).length;
   const homeHTML=drives.length?`<div class="drv homeitem ${state.mode=='home'?'sel':''}" id="homeitem"><div class="t"><span class="kn">Overview</span>${nAtt?`<span class="badge">${nAtt}</span>`:'<span class="okc" style="margin-left:auto">✓</span>'}</div></div>`:'';
@@ -403,10 +466,18 @@ ${barHTML(d)}${st?`<div class="s">${st}</div>`:''}${covShort(d)&&d.role!='backup
     clearTimeout(loadDrives._t);loadDrives._t=setTimeout(loadDrives,drives.some(d=>d.status=='scanning'||d.queued)?2500:15000);
     return}
   $('#navfixed').innerHTML=homeHTML;   // stays put; only the drive list below scrolls
-  $('#drives').innerHTML=newHTML+(drives.length?
-    (mains.length?`<div class="grp">Main drives &amp; backups</div>${fams}`:'')+
-    (rest.length?`<div class="grp">${mains.length?'Other drives':'Drives'}</div>${rest.map(d=>`<div class="restw" draggable="true" data-sec="rest" data-oid="${d.id}">${full(d)}</div>`).join('')}`:'')
+  const restH=d=>`<div class="restw" draggable="true" data-sec="rest" data-oid="${d.id}" data-fo="${esc(fid(d))}">${full(d)}</div>`;
+  const looseRest=rest.filter(d=>!fid(d)),looseFams=famItems.filter(x=>!x.f);
+  const foldersHTML=dfolders.map(f=>{const fi=famItems.filter(x=>x.f==f.id),ri=rest.filter(d=>fid(d)==f.id),n=fi.length+ri.length,shut=ffolded.has(f.id);
+    const warn=fi.some(x=>covReady(x.m)&&(x.m.cov_none>0||!(x.m.backup_status||[]).length));
+    return `<div class="dfold ${shut?'shut':''}"><div class="dfh" draggable="true" data-dfh="${esc(f.id)}" data-dropfo="${esc(f.id)}" title="${esc(f.name)}: click to ${shut?'open':'close'} · drag drives here · right-click to rename or delete"><span class="fchev">${shut?'▸':'▾'}</span>${FOLDER_SVG}<span class="kn">${esc(f.name)}</span>${shut&&warn?'<span class="fwarn" title="Something in this folder isn\'t fully backed up">●</span>':''}<span class="fcount">${n}</span></div>
+      <div class="dfbody">${fi.map(x=>x.h).join('')}${ri.map(restH).join('')}${n?'':`<div class="dfempty" data-dropfo="${esc(f.id)}">Drag drives here</div>`}</div></div>`}).join('');
+  $('#drives').innerHTML=newHTML+(drives.length?foldersHTML+
+    (looseFams.length?`<div class="grp" data-dropfo="">Main drives &amp; backups</div>${fams}`:'')+
+    (looseRest.length?`<div class="grp" data-dropfo="">${mains.length?'Other drives':'Drives'}</div>${looseRest.map(restH).join('')}`:'')+
+    (dfolders.length&&!looseFams.length&&!looseRest.length?'<div class="grp" data-dropfo="">Not in a folder</div><div class="dfempty" data-dropfo="">Drag a drive here to take it out of its folder</div>':'')
     :(pending.length?'':'<div class="empty">No drives yet.<br>Plug one in to add it.</div>'));
+  document.querySelectorAll('[data-dfh]').forEach(h=>h.onclick=()=>{const id=h.dataset.dfh;ffolded.has(id)?ffolded.delete(id):ffolded.add(id);savePrefs();loadDrives()});
   document.querySelectorAll('.drv').forEach(el=>el.onclick=()=>openDrive(+el.dataset.id,el.dataset.path||'',null,el.dataset.path||''));
   wireReorder();
   drawActivity();
@@ -493,6 +564,12 @@ function homeSorted(){
   if(!val)return list;
   return list.slice().sort((a,b)=>{const va=val(a),vb=val(b);const c=typeof va=='string'?va.localeCompare(vb,undefined,{numeric:true}):(va>vb?1:va<vb?-1:0);
     return c*d||a.display.localeCompare(b.display,undefined,{numeric:true})})}
+// Overview rows: in sidebar order, grouped under the user's folders (unless sorted by a column).
+function homeRows(){const list=homeSorted();if(hsort.k||!dfolders.length)return list;
+  const out=[];
+  for(const f of [...dfolders,{id:'',name:'Not in a folder'}]){const ds=list.filter(d=>folderOf(d)==f.id);if(!ds.length)continue;
+    out.push({fgroup:f.id,label:f.name,n:ds.length});if(!ffolded.has(f.id||'_loose'))out.push(...ds)}
+  return out}
 function renderHome(){
   if(!drives.length&&!pending.length){$('#view').innerHTML=`<div class="hero"><h2>Plug in a drive</h2><p>DriveDex catalogues every drive and NAS share you connect. It only records file and folder names, sizes and dates, never contents.</p><p><button class="primary" id="startsetup">Start the setup guide</button></p></div>`;$('#startsetup').onclick=openSetup;return}
   const all=attentionItems(),items=all.filter(x=>!x.done||showDone),nDone=all.filter(x=>x.done).length,mains=drives.filter(d=>d.role=='main');
@@ -504,8 +581,9 @@ function renderHome(){
     :`<div class="card"><h2>Set up your backups</h2><div class="mute">Mark the drives that hold your originals as <b>Main files</b> and link their backups, and DriveDex will tell you here whenever something isn't backed up.</div><div class="row" style="margin-top:8px"><button class="primary" id="startsetup">Start the setup guide</button></div></div>`;
   $('#view').innerHTML=`<div class="navrow">${navHTML()}</div>`+att+`<div class="mute row" style="margin:4px 2px 8px"><span>${realDrives().length} drives · ${tot.toLocaleString()} files catalogued</span><span style="flex:1"></span><a class="lnk" id="cleanlink">Free up space…</a></div>
   <table><tr>${[['drive','Drive',''],['backup','Backup',''],['where','Where','hide-sm'],['used','Used','r'],['files','Files','r hide-sm'],['seen','Last connected','r']].map(([k,l,c])=>`<th class="${c}" data-hk="${k}" title="Sort by ${l.toLowerCase()}">${l}${hsort.k==k?(hsort.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>
-  ${homeSorted().map(d=>`<tr class="click drvrow" data-id="${d.id}"><td class="n"><span class="dot ${d.online?'on':''}" style="display:inline-block;margin-right:8px"></span>${esc(d.display)}${tagHTML(d)}</td><td>${covShort(d)}</td><td class="hide-sm mute">${esc((d.notes||'').split('\n')[0]).slice(0,50)}</td><td class="r">${hb(d.used_bytes)}</td><td class="r hide-sm">${(d.file_count||0).toLocaleString()}</td><td class="r">${d.online?'now':ago(d.last_seen)}${!d.online&&d.last_seen_on?`<div class="path">${esc(d.last_seen_on)}</div>`:''}</td></tr>`).join('')}</table>`;
+  ${homeRows().map(d=>d.fgroup!==undefined?`<tr class="fgrow" ${d.fgroup?`data-fg="${esc(d.fgroup)}"`:''} data-fgt="${esc(d.fgroup)}"><td colspan="6">${d.fgroup?FOLDER_SVG:''}${esc(d.label)} <span class="mute" style="font-weight:400">· ${d.n}${ffolded.has(d.fgroup||'_loose')?' ▸':''}</span></td></tr>`:`<tr class="click drvrow" data-id="${d.id}"><td class="n"><span class="dot ${d.online?'on':''}" style="display:inline-block;margin-right:8px"></span>${esc(d.display)}${tagHTML(d)}</td><td>${covShort(d)}</td><td class="hide-sm mute">${esc((d.notes||'').split('\n')[0]).slice(0,50)}</td><td class="r">${hb(d.used_bytes)}</td><td class="r hide-sm">${(d.file_count||0).toLocaleString()}</td><td class="r">${d.online?'now':ago(d.last_seen)}${!d.online&&d.last_seen_on?`<div class="path">${esc(d.last_seen_on)}</div>`:''}</td></tr>`).join('')}</table>`;
   document.querySelectorAll('tr[data-id]').forEach(el=>el.onclick=()=>openDrive(+el.dataset.id,''));
+  document.querySelectorAll('tr.fgrow').forEach(el=>el.onclick=()=>{const k=el.dataset.fgt||'_loose';ffolded.has(k)?ffolded.delete(k):ffolded.add(k);savePrefs();renderHome();loadDrives()});
   document.querySelectorAll('th[data-hk]').forEach(h=>h.onclick=()=>{const k=h.dataset.hk;hsort=hsort.k==k?{k,d:-hsort.d}:{k,d:k=='used'||k=='files'||k=='seen'?-1:1};
     try{localStorage.setItem('dd_hsort',JSON.stringify(hsort))}catch(e){}renderHome()});
   noteNav();
@@ -930,6 +1008,9 @@ document.addEventListener('contextmenu',e=>{
     if(links.length)items.push('-',...links.map(l=>({label:`Remove link: ${l.text}`,fn:()=>removeLink(l),cls:'red'})));
     if(lastUndo)items.push('-',{label:'Undo last backup change',fn:undoLast});
     showCtx(e,items);return}
+  const fh=e.target.closest('[data-dfh],tr.fgrow[data-fg]');
+  if(fh){const id=fh.dataset.dfh||fh.dataset.fg,f=dfolders.find(x=>x.id==id);if(!f){hideCtx();return}
+    showCtx(e,[{label:'Rename folder…',fn:()=>renameFolder(id)},{label:'New folder…',fn:()=>{newFolder()}},'-',{label:'Delete folder…',fn:()=>deleteFolder(id),cls:'red'}]);return}
   const el=e.target.closest('.drv,.drvrow');if(!el){hideCtx();return}
   const d=drives.find(x=>x.id==el.dataset.id);if(!d)return;
   const it=(label,fn,cls='')=>({label,fn,cls});
@@ -939,6 +1020,7 @@ document.addEventListener('contextmenu',e=>{
     it('Eject',()=>ejectDrive(d.id),d.online&&d.kind!='internal'?'':'dis'),'-',
     ...TYPES.map(([v,l])=>it((d.type==v?'✓ ':'\u2003')+'Type: '+l,()=>api('setType',{id:d.id,type:d.type==v&&!d.type_auto?'':v}).then(()=>{$('#dh')&&($('#dh').dataset.id='');loadDrives()}))),'-',
     ...[['main','Main files'],['backup','Backup']].map(([v,l])=>it((d.role||'')==v?'✓ '+l:'\u2003'+l,()=>changeRole(d,(d.role||'')==v?'':v,()=>{$('#dh')&&($('#dh').dataset.id='');loadDrives()}))),'-',
+    it('Move to folder…',()=>moveMenu(e,el.closest('.fam')?drives.find(x=>x.id==+el.closest('.fam').dataset.oid):d)),'-',
     it('Forget drive…',()=>forgetDrive(d),'red')];
   showCtx(e,items);
 });
@@ -1253,6 +1335,7 @@ $('#scope').onchange=()=>{searchHint();doSearch()};
 })();
 $('#compact').onclick=()=>{compact=!compact;savePrefs();loadDrives()};
 $('#addvol').onclick=()=>openConnected();
+$('#newfold').onclick=()=>newFolder();
 $('#scanall').onclick=()=>api('scanConnected').then(()=>{toast('Rescanning connected drives, one after another…');setTimeout(loadDrives,1200)});
 document.addEventListener('keydown',e=>{if((e.metaKey&&e.key=='f')||(e.key=='/'&&document.activeElement.tagName!='INPUT'&&document.activeElement.tagName!='TEXTAREA')){e.preventDefault();$('#q').focus()}});
 let settingsReturn=null;

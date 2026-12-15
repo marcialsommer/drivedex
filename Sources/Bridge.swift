@@ -57,6 +57,33 @@ enum Bridge {
         case "doneAttention":
             return Settings.doneAttention
 
+        case "driveFolders":
+            return Settings.driveFolders
+
+        case "setDriveFolders":   // the whole list of folders, in order: [{id, name}]
+            let list: [[String: String]] = (a["folders"] as? [Any] ?? []).compactMap { x in
+                guard let f = x as? [String: Any], let id = f["id"] as? String, !id.isEmpty else { return nil }
+                let name = (f["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return ["id": String(id.prefix(64)), "name": String((name.isEmpty ? "Folder" : name).prefix(80))]
+            }
+            Settings.d.set(Array(list.prefix(200)), forKey: "driveFolders")
+            // Drives in a folder that no longer exists go back to the main list.
+            let keep = Set(list.compactMap { $0["id"] })
+            let orphans = db.rows("SELECT id, folder FROM drives WHERE COALESCE(folder,'')<>''")
+                .filter { !keep.contains($0["folder"] as? String ?? "") }.compactMap { $0["id"] as? Int }
+            for id in orphans { db.run("UPDATE drives SET folder='' WHERE id=?", [id]) }
+            if !orphans.isEmpty { db.touchMeta(orphans); Scanner.shared.exportMeta(orphans) }
+            Scanner.shared.exportPrefs()
+            return ok
+
+        case "setDriveFolder":   // move drives into a folder ('' = out of any folder)
+            let ids = (a["ids"] as? [Any] ?? []).compactMap { ($0 as? Int) ?? Int("\($0)") }
+            let folder = str("folder")
+            for id in ids { db.run("UPDATE drives SET folder=? WHERE id=?", [folder, id]) }
+            db.touchMeta(ids)
+            Scanner.shared.exportMeta(ids)
+            return ok
+
         case "setDoneAttention":
             let keys = (a["keys"] as? [Any] ?? []).compactMap { $0 as? String }
             Settings.d.set(Array(keys.prefix(500)), forKey: "doneAttention")

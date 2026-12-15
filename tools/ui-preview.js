@@ -13,6 +13,9 @@ await p.addInitScript(()=>{const now=Date.now()/1000;
  window.__D=D;
  window.webkit={messageHandlers:{api:{postMessage:async({action,args})=>{
   if(action=='drives')return JSON.parse(JSON.stringify(D));
+  if(action=='driveFolders')return JSON.parse(JSON.stringify(window.__F||[]));
+  if(action=='setDriveFolders'){window.__F=args.folders;const ids=new Set(args.folders.map(f=>f.id));D.forEach(d=>{if(d.folder&&!ids.has(d.folder))d.folder=''});return{ok:true}}
+  if(action=='setDriveFolder'){args.ids.forEach(i=>{const d=D.find(x=>x.id==i);if(d)d.folder=args.folder});return{ok:true}}
   if(action=='list')return [{id:1,name:'Projects',is_dir:1,size:9e11,items:12,mtime:now},{id:2,name:'Footage',is_dir:1,size:1e12,items:40,mtime:now},{id:3,name:'Archive',is_dir:1,size:1e11,items:3,mtime:now},{id:4,name:'invoice.pdf',is_dir:0,size:2e5,mtime:now,copies:0},{id:5,name:'edit_v3.mov',is_dir:0,size:3e9,mtime:now,copies:2},{id:6,name:'notes.txt',is_dir:0,size:1e3,mtime:now,copies:1}];
   if(action=='folderCoverage')return {Projects:{n:400,none:0,one:20},Footage:{n:700,none:35,one:200},Archive:{n:0,none:0,one:0,ex:97}};
   if(action=='missing')return {total:37,bytes:42e9,rows:[{id:9,parent:'Footage/2025/Wedding',name:'A001_C003.braw',is_dir:0,size:8e9,mtime:now,copies:0},{id:10,parent:'',name:'invoice.pdf',is_dir:0,size:2e5,mtime:now,copies:0}],folders:[{parent:'Footage/2025/Wedding',n:35,bytes:41e9},{parent:'',n:2,bytes:1e6}]};
@@ -32,5 +35,14 @@ await p.click('#gear');await p.waitForTimeout(300);await p.click('#homeitem');aw
 await p.click('[data-ckeep="0"]');await p.waitForTimeout(300);await p.click('#cleankept');await p.waitForTimeout(300);await p.screenshot({path:o+'/cleanup-kept.png',fullPage:true});
 await p.selectOption('#cleandrv','2');await p.waitForTimeout(600);await p.screenshot({path:o+'/cleanup-one.png'});
 await p.click('#addvol');await p.waitForTimeout(700);await p.screenshot({path:o+'/connected.png',fullPage:true});p.once('dialog',d=>d.accept());await p.click('[data-cadd="1"]');await p.waitForTimeout(1200);await p.click('[data-cnas]');await p.fill('#connurl','studio-nas/Raw Footage');await p.click('#connbtn');await p.waitForTimeout(300);console.log('catv',JSON.stringify(await p.evaluate(()=>window.__catv)),'conn',JSON.stringify(await p.evaluate(()=>window.__conn)));await p.screenshot({path:o+'/connected-after.png',fullPage:true});
+// Folders in the drive list: create two, drag a main drive (with its backups) into one, check the overview.
+await p.setViewportSize({width:1150,height:1500});
+p.once('dialog',d=>d.accept('Wedding films'));await p.click('#newfold');await p.waitForTimeout(500);
+p.once('dialog',d=>d.accept('Personal'));await p.click('#newfold');await p.waitForTimeout(500);
+await p.dragAndDrop('.fam[data-oid="1"] > .drv','[data-dfh] >> nth=0');await p.waitForTimeout(700);
+await p.dragAndDrop('.restw[data-oid="5"]','[data-dfh] >> nth=1');await p.waitForTimeout(700);
+console.log('folders',JSON.stringify(await p.evaluate(()=>window.__D.map(d=>[d.display,d.folder||'']))));
+await p.click('#homeitem');await p.waitForTimeout(700);await p.screenshot({path:o+'/folders.png'});
+await p.click('[data-dfh]');await p.waitForTimeout(500);await p.screenshot({path:o+'/folders-closed.png'});
 await p.click('[data-nav="-1"]');await p.waitForTimeout(500);console.log('back to:',await p.$eval('#cleandrv',e=>e.value).catch(()=>'not cleanup'));
 console.log('screenshots in',o,'| page errors:',errs);await b.close()})();

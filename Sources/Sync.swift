@@ -118,7 +118,8 @@ extension Scanner {
         if let data = try? Data(contentsOf: f), let p = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            (p["updated"] as? Double ?? 0) > mine { return }
         let p: [String: Any] = ["ignoreVolumes": Settings.ignoreVolumes, "strictCheck": Settings.strictCheck,
-                                "doneAttention": Settings.doneAttention, "cleanupKept": Settings.cleanupKept, "updated": mine, "format": 1]
+                                "doneAttention": Settings.doneAttention, "cleanupKept": Settings.cleanupKept,
+                                "driveFolders": Settings.driveFolders, "updated": mine, "format": 1]
         if let data = try? JSONSerialization.data(withJSONObject: p, options: [.prettyPrinted]) {
             try? data.write(to: f, options: .atomic)
             rememberStamp(f)
@@ -245,6 +246,7 @@ extension Scanner {
                 Settings.d.set(p["ignoreVolumes"] as? [String] ?? [], forKey: "ignoreVolumes")
                 if let da = p["doneAttention"] as? [String] { Settings.d.set(da, forKey: "doneAttention") }
                 if let ck = p["cleanupKept"] as? [String] { Settings.d.set(ck, forKey: "cleanupKept") }
+                if let df = p["driveFolders"] as? [[String: String]] { Settings.d.set(df, forKey: "driveFolders") }
                 if let strict = p["strictCheck"] as? Bool, strict != Settings.strictCheck {
                     Settings.d.set(strict, forKey: "strictCheck")
                     affected += syncDB.rows("SELECT DISTINCT main_id FROM backups").compactMap { $0["main_id"] as? Int }
